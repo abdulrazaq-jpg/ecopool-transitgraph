@@ -1,5 +1,6 @@
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 const availableRides = [];
 const publishedRides = [];
@@ -7,7 +8,6 @@ const submittedRequests = [];
 const receivedRequests = [];
 const upcomingRides = [];
 
-const studentName = "";
 const unreadNotifications = 0;
 
 const StatusBadge = ({ status }) => {
@@ -86,6 +86,15 @@ const RideCard = ({ ride }) => (
 );
 
 const StudentDashboard = () => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const studentName = user?.fullName || "Student";
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <div className="min-h-screen bg-[#effcf4]">
 
@@ -129,12 +138,12 @@ const StudentDashboard = () => {
             My Ride Requests
           </Link>
 
-          <Link
-            to="/login"
-            className="text-sm font-semibold text-red-500 hover:text-red-700"
+          <button
+            onClick={handleLogout}
+            className="text-sm font-semibold text-red-500 hover:text-red-700 cursor-pointer"
           >
             Logout
-          </Link>
+          </button>
         </div>
       </nav>
 

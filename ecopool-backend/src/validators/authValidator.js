@@ -1,30 +1,18 @@
 import { body } from "express-validator";
 
-// Registration validation rules
+// ==========================================
+// REGISTRATION VALIDATION
+// ==========================================
+
 export const registerValidator = [
-
-    // Validate full name
-    body("fullName")
-        .trim()
-        .notEmpty()
-        .withMessage("Full name is required.")
-        .isLength({ min: 2 })
-        .withMessage("Full name must contain at least 2 characters."),
-
-    // Validate email
-    body("email")
-        .trim()
-        .notEmpty()
-        .withMessage("Email is required.")
-        .isEmail()
-        .withMessage("Please enter a valid email address.")
-        .normalizeEmail(),
 
     // Validate institutional ID
     body("institutionalId")
         .trim()
         .notEmpty()
-        .withMessage("Institutional ID is required."),
+        .withMessage("Institutional ID is required.")
+        .isLength({ min: 5 })
+        .withMessage("Invalid institutional ID format."),
 
     // Validate password
     body("password")
@@ -41,6 +29,7 @@ export const registerValidator = [
             if (value !== req.body.password) {
                 throw new Error("Passwords do not match.");
             }
+
             return true;
         }),
 
@@ -52,16 +41,19 @@ export const registerValidator = [
         .withMessage("Account type must be Student or Faculty.")
 ];
 
-// Login validation rules
+
+// ==========================================
+// LOGIN VALIDATION
+// ==========================================
+
 export const loginValidator = [
 
-    body("email")
+    body("institutionalId")
         .trim()
         .notEmpty()
-        .withMessage("Email is required.")
-        .isEmail()
-        .withMessage("Please enter a valid email address.")
-        .normalizeEmail(),
+        .withMessage("Institutional ID is required.")
+        .isLength({ min: 5 })
+        .withMessage("Invalid institutional ID format."),
 
     body("password")
         .notEmpty()

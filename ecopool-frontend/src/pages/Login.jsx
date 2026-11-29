@@ -7,7 +7,7 @@ import { useAuth } from "../context/AuthContext";
 export default function Login() {
     const { login } = useAuth();
     const [formData, setFormData] = useState({
-        email: "",
+        institutionalId: "",
         password: "",
         rememberMe: false,
     });
@@ -31,7 +31,7 @@ export default function Login() {
         e.preventDefault();
         setError("");
 
-        if (!formData.email || !formData.password) {
+        if (!formData.institutionalId || !formData.password) {
             setError("Please fill in all required fields.");
             return;
         }
@@ -42,7 +42,7 @@ export default function Login() {
             const response = await axios.post(
                 "http://localhost:8000/api/auth/login",
                 {
-                    email: formData.email,
+                    institutionalId: formData.institutionalId,
                     password: formData.password
                 }
             );
@@ -220,13 +220,13 @@ export default function Login() {
 
                         <form onSubmit={handleSubmit} className="mt-10 space-y-7">
 
-                            {/* Email */}
+                            {/* Institutional ID */}
                             <div>
                                 <label
-                                    htmlFor="email"
+                                    htmlFor="institutionalId"
                                     className="mb-2 block font-semibold text-[#111827]"
                                 >
-                                    Email Address *
+                                    Institutional ID *
                                 </label>
 
                                 <div className="flex items-center rounded-2xl border border-gray-300 px-4 transition focus-within:border-[#00a843] focus-within:ring-2 focus-within:ring-[#00a843]/10">
@@ -240,17 +240,17 @@ export default function Login() {
                                         strokeWidth="2"
                                         className="text-gray-500"
                                     >
-                                        <rect x="3" y="5" width="18" height="14" rx="2" />
-                                        <path d="m3 7 9 6 9-6" />
+                                        <rect x="3" y="4" width="18" height="16" rx="2" />
+                                        <path d="M8 10h8M8 14h5" />
                                     </svg>
 
                                     <input
-                                        id="email"
-                                        type="email"
-                                        name="email"
-                                        value={formData.email}
+                                        id="institutionalId"
+                                        type="text"
+                                        name="institutionalId"
+                                        value={formData.institutionalId}
                                         onChange={handleChange}
-                                        placeholder="you@university.edu"
+                                        placeholder="Enter your student or faculty ID"
                                         required
                                         className="w-full bg-transparent px-4 py-4 text-[#111827] outline-none placeholder:text-gray-400"
                                     />

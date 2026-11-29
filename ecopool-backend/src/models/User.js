@@ -20,7 +20,8 @@ const userSchema = new mongoose.Schema(
             type: String,
             required: true,
             unique: true,
-            trim: true
+            trim: true,
+            uppercase: true
         },
 
         password: {
@@ -33,6 +34,26 @@ const userSchema = new mongoose.Schema(
             type: String,
             required: true,
             enum: ["Student", "Faculty"]
+        },
+
+        department: {
+            type: String,
+            default: null
+        },
+
+        semester: {
+            type: Number,
+            default: null
+        },
+
+        division: {
+            type: String,
+            default: null
+        },
+
+        section: {
+            type: String,
+            default: null
         },
 
         contactNumber: {

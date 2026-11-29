@@ -1,5 +1,6 @@
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 // Temporary sample data — backend integration will come later.
 const availableRides = [];
@@ -8,7 +9,6 @@ const submittedRequests = [];
 const receivedRequests = [];
 const upcomingRides = [];
 
-const facultyName = "";
 const unreadNotifications = 0;
 
 const StatusBadge = ({ status }) => {
@@ -87,6 +87,15 @@ const RideCard = ({ ride }) => (
 );
 
 const FacultyDashboard = () => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const facultyName = user?.fullName || "Faculty";
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <div className="min-h-screen bg-[#effcf4]">
 
@@ -130,12 +139,12 @@ const FacultyDashboard = () => {
             My Ride Requests
           </Link>
 
-          <Link
-            to="/login"
-            className="text-sm font-semibold text-red-500 hover:text-red-700"
+          <button
+            onClick={handleLogout}
+            className="text-sm font-semibold text-red-500 hover:text-red-700 cursor-pointer"
           >
             Logout
-          </Link>
+          </button>
         </div>
       </nav>
 

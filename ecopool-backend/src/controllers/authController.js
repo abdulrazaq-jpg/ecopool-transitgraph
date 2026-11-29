@@ -2,54 +2,95 @@ import User from "../models/User.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
-import studentIds from "../data/studentIds.js";
-import facultyIds from "../data/facultyIds.js";
+import students from "../data/students.js";
+import faculty from "../data/faculty.js";
 
-// Register a new user
+
+// ==========================================
+// REGISTER USER
+// ==========================================
+
 export const registerUser = async (req, res, next) => {
     try {
-        // 1. Get registration details from frontend
         const {
-            fullName,
-            email,
             institutionalId,
             password,
             accountType
         } = req.body;
 
-        // 2. Verify institutional ID
-        let approvedIds;
-
-        if (accountType === "Student") {
-            approvedIds = studentIds;
-        } else if (accountType === "Faculty") {
-            approvedIds = facultyIds;
-        }
-
-        if (!approvedIds.includes(institutionalId)) {
+        // 1. Validate account type
+        if (!["Student", "Faculty"].includes(accountType)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid institutional ID for the selected account type."
+                message: "Invalid account type."
             });
         }
 
-        // 3. Check whether email or institutional ID already exists
+        // 2. Validate institutional ID
+        if (
+            typeof institutionalId !== "string" ||
+            !institutionalId.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Institutional ID is required."
+            });
+        }
+
+        const normalizedId = institutionalId.trim().toUpperCase();
+
+        // 3. Find institutional record
+        let institutionalRecord;
+
+        if (accountType === "Student") {
+            institutionalRecord = students.find(
+                (record) =>
+                    record.institutionalId.toUpperCase() === normalizedId
+            );
+        } else {
+            institutionalRecord = faculty.find(
+                (record) =>
+                    record.institutionalId.toUpperCase() === normalizedId
+            );
+        }
+
+        // 4. Reject unverified institutional IDs
+        if (!institutionalRecord) {
+            return res.status(400).json({
+                success: false,
+                message: `Invalid ${accountType.toLowerCase()} institutional ID.`
+            });
+        }
+
+        // 5. Get official details from institutional dataset
+        const userData = {
+            fullName: institutionalRecord.fullName,
+            email: institutionalRecord.email.toLowerCase(),
+            institutionalId: normalizedId,
+            accountType,
+            department: institutionalRecord.department || null,
+            semester: institutionalRecord.semester ?? null,
+            division: institutionalRecord.division || null,
+            section: institutionalRecord.section || null
+        };
+
+        // 6. Check for existing email or institutional ID
         const existingUser = await User.findOne({
             $or: [
-                { email },
-                { institutionalId }
+                { email: userData.email },
+                { institutionalId: normalizedId }
             ]
         });
 
         if (existingUser) {
-            if (existingUser.email === email) {
+            if (existingUser.email === userData.email) {
                 return res.status(409).json({
                     success: false,
                     message: "Email is already registered."
                 });
             }
 
-            if (existingUser.institutionalId === institutionalId) {
+            if (existingUser.institutionalId === normalizedId) {
                 return res.status(409).json({
                     success: false,
                     message: "Institutional ID is already registered."
@@ -57,19 +98,16 @@ export const registerUser = async (req, res, next) => {
             }
         }
 
-        // 4. Hash the password
+        // 7. Hash password
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        // 5. Create new user in MongoDB
+        // 8. Create EcoPool account
         const newUser = await User.create({
-            fullName,
-            email,
-            institutionalId,
-            password: hashedPassword,
-            accountType
+            ...userData,
+            password: hashedPassword
         });
 
-        // 6. Send successful response
+        // 9. Return registration response
         return res.status(201).json({
             success: true,
             message: "Registration successful!",
@@ -78,13 +116,15 @@ export const registerUser = async (req, res, next) => {
                 fullName: newUser.fullName,
                 email: newUser.email,
                 institutionalId: newUser.institutionalId,
-                accountType: newUser.accountType
+                accountType: newUser.accountType,
+                department: newUser.department,
+                semester: newUser.semester,
+                division: newUser.division,
+                section: newUser.section
             }
         });
 
     } catch (error) {
-
-        // Handle duplicate database entries
         if (error.code === 11000) {
             return res.status(409).json({
                 success: false,
@@ -92,29 +132,34 @@ export const registerUser = async (req, res, next) => {
             });
         }
 
-        // Forward unexpected errors to centralized error middleware
         next(error);
     }
 };
 
 
-// Login an existing user
+// ==========================================
+// LOGIN USER
+// ==========================================
+
 export const loginUser = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        const { institutionalId, password } = req.body;
 
-        // Find user by email and explicitly retrieve password
-        const user = await User.findOne({ email }).select("+password");
+        const normalizedId = institutionalId.trim().toUpperCase();
 
-        // Check whether user exists
+        // 1. Find user by institutional ID and retrieve password
+        const user = await User.findOne({
+            institutionalId: normalizedId
+        }).select("+password");
+
         if (!user) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password."
+                message: "Invalid institutional ID or password."
             });
         }
 
-        // Compare entered password with stored hash
+        // 2. Verify password
         const isPasswordCorrect = await bcrypt.compare(
             password,
             user.password
@@ -123,11 +168,11 @@ export const loginUser = async (req, res, next) => {
         if (!isPasswordCorrect) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password."
+                message: "Invalid institutional ID or password."
             });
         }
 
-        // Generate JWT after successful authentication
+        // 3. Generate JWT
         const token = jwt.sign(
             { userId: user._id },
             process.env.JWT_SECRET,
@@ -143,7 +188,11 @@ export const loginUser = async (req, res, next) => {
                 fullName: user.fullName,
                 email: user.email,
                 institutionalId: user.institutionalId,
-                accountType: user.accountType
+                accountType: user.accountType,
+                department: user.department,
+                semester: user.semester,
+                division: user.division,
+                section: user.section
             }
         });
 
@@ -152,10 +201,13 @@ export const loginUser = async (req, res, next) => {
     }
 };
 
-// Get currently authenticated user's details
+
+// ==========================================
+// GET CURRENT AUTHENTICATED USER
+// ==========================================
+
 export const getCurrentUser = async (req, res, next) => {
     try {
-        // Find user using the ID stored in the verified JWT
         const user = await User.findById(req.user.userId);
 
         if (!user) {
@@ -172,7 +224,11 @@ export const getCurrentUser = async (req, res, next) => {
                 fullName: user.fullName,
                 email: user.email,
                 institutionalId: user.institutionalId,
-                accountType: user.accountType
+                accountType: user.accountType,
+                department: user.department,
+                semester: user.semester,
+                division: user.division,
+                section: user.section
             }
         });
 

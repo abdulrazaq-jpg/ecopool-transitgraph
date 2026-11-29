@@ -17,16 +17,17 @@ export default function Register() {
         const formData = new FormData(form);
 
         const registrationData = {
-            fullName: formData.get("fullName"),
             accountType: formData.get("accountType"),
-            email: formData.get("email"),
-            institutionalId: formData.get("institutionalId"),
+            institutionalId: formData.get("institutionalId").trim(),
             password: formData.get("password"),
             confirmPassword: formData.get("confirmPassword")
         };
 
         // Check password confirmation
-        if (registrationData.password !== registrationData.confirmPassword) {
+        if (
+            registrationData.password !==
+            registrationData.confirmPassword
+        ) {
             setError("Passwords do not match.");
             return;
         }
@@ -41,7 +42,7 @@ export default function Register() {
 
             setSuccess(response.data.message);
 
-            // Clear the form after successful registration
+            // Clear form after successful registration
             form.reset();
 
         } catch (err) {
@@ -105,16 +106,13 @@ export default function Register() {
 
                         </Link>
 
-
                         {/* Heading */}
                         <h1 className="text-4xl md:text-5xl font-bold text-gray-900 leading-tight mb-5">
-
                             Join Your
 
                             <span className="block text-green-700">
                                 Campus Community
                             </span>
-
                         </h1>
 
                         <p className="text-3xl text-gray-700 font-bold">
@@ -124,7 +122,6 @@ export default function Register() {
                         <div className="w-24 h-1 bg-green-600 mt-7"></div>
 
                     </div>
-
 
                     {/* SVG Illustration */}
                     <div className="mt-12 flex justify-center items-center">
@@ -138,7 +135,6 @@ export default function Register() {
                                 xmlns="http://www.w3.org/2000/svg"
                             >
 
-                                {/* Background Decorative Shapes */}
                                 <circle
                                     cx="250"
                                     cy="150"
@@ -154,11 +150,8 @@ export default function Register() {
                                     strokeDasharray="8 8"
                                 />
 
-
-                                {/* Modern Electric Car Graphic */}
                                 <g transform="translate(100, 70)">
 
-                                    {/* Car Shadow */}
                                     <ellipse
                                         cx="150"
                                         cy="155"
@@ -168,13 +161,11 @@ export default function Register() {
                                         opacity="0.15"
                                     />
 
-                                    {/* Car Body */}
                                     <path
                                         d="M40 110 L70 60 C85 35 110 30 150 30 L210 30 C245 30 260 45 275 65 L295 110 C310 110 320 120 320 135 L320 145 C320 150 315 155 310 155 L290 155 L10 155 L0 155 C-5 155 -10 150 -10 145 L-10 135 C-10 120 5 110 40 110 Z"
                                         fill="#16A34A"
                                     />
 
-                                    {/* Car Roof & Windows */}
                                     <path
                                         d="M78 63 C88 43 105 38 140 38 L200 38 C230 38 245 48 258 63 Z"
                                         fill="#DCFCE7"
@@ -190,7 +181,6 @@ export default function Register() {
                                         fill="#BBF7D0"
                                     />
 
-                                    {/* Headlight & Taillight */}
                                     <path
                                         d="M295 120 C305 120 310 125 310 130 L290 130 Z"
                                         fill="#FEF08A"
@@ -201,7 +191,6 @@ export default function Register() {
                                         fill="#EF4444"
                                     />
 
-                                    {/* Wheels */}
                                     <circle cx="65" cy="155" r="30" fill="#1E293B" />
                                     <circle cx="65" cy="155" r="16" fill="#94A3B8" />
                                     <circle cx="65" cy="155" r="6" fill="#FFFFFF" />
@@ -210,7 +199,6 @@ export default function Register() {
                                     <circle cx="235" cy="155" r="16" fill="#94A3B8" />
                                     <circle cx="235" cy="155" r="6" fill="#FFFFFF" />
 
-                                    {/* Eco Leaf Badge */}
                                     <path
                                         d="M140 125 C140 115 150 110 160 110 C160 120 150 125 140 125 Z"
                                         fill="#15803D"
@@ -223,8 +211,6 @@ export default function Register() {
 
                                 </g>
 
-
-                                {/* Floating Location Pin */}
                                 <g transform="translate(370, 40)">
 
                                     <path
@@ -265,79 +251,39 @@ export default function Register() {
                         Get started with EcoPool today
                     </p>
 
-
                     {/* Registration Form */}
                     <form
                         className="space-y-5"
                         onSubmit={handleSubmit}
                     >
 
-                        {/* Full Name and Account Type */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-
-                            <div>
-
-                                <label className="block text-sm font-semibold text-gray-800 mb-2">
-                                    Full Name *
-                                </label>
-
-                                <input
-                                    type="text"
-                                    name="fullName"
-                                    placeholder="Enter your full name"
-                                    required
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                                />
-
-                            </div>
-
-
-                            <div>
-
-                                <label className="block text-sm font-semibold text-gray-800 mb-2">
-                                    Account Type *
-                                </label>
-
-                                <select
-                                    name="accountType"
-                                    defaultValue=""
-                                    required
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-xl bg-white outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                                >
-
-                                    <option value="" disabled>
-                                        Select Account Type
-                                    </option>
-
-                                    <option value="Student">
-                                        Student
-                                    </option>
-
-                                    <option value="Faculty">
-                                        Faculty
-                                    </option>
-
-                                </select>
-
-                            </div>
-
-                        </div>
-
-
-                        {/* Email Address */}
+                        {/* Account Type */}
                         <div>
 
                             <label className="block text-sm font-semibold text-gray-800 mb-2">
-                                Email Address *
+                                Account Type *
                             </label>
 
-                            <input
-                                type="email"
-                                name="email"
-                                placeholder="you@university.edu"
+                            <select
+                                name="accountType"
+                                defaultValue=""
                                 required
-                                className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                            />
+                                className="w-full px-4 py-3 border border-gray-300 rounded-xl bg-white outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                            >
+
+                                <option value="" disabled>
+                                    Select Account Type
+                                </option>
+
+                                <option value="Student">
+                                    Student
+                                </option>
+
+                                <option value="Faculty">
+                                    Faculty
+                                </option>
+
+                            </select>
 
                         </div>
 
@@ -374,6 +320,7 @@ export default function Register() {
                                     name="password"
                                     placeholder="Create a password"
                                     required
+                                    minLength={8}
                                     className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
                                 />
 
@@ -391,6 +338,7 @@ export default function Register() {
                                     name="confirmPassword"
                                     placeholder="Confirm your password"
                                     required
+                                    minLength={8}
                                     className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
                                 />
 
@@ -410,7 +358,7 @@ export default function Register() {
                         )}
 
 
-                        {/* Validation Message */}
+                        {/* Success Message */}
                         {success && (
                             <div
                                 className="bg-green-50 border border-green-200 text-green-700 text-sm rounded-xl px-4 py-3"
