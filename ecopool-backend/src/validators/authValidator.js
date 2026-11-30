@@ -14,6 +14,14 @@ export const registerValidator = [
         .isLength({ min: 5 })
         .withMessage("Invalid institutional ID format."),
 
+    // Validate contact number
+    body("contactNumber")
+        .trim()
+        .notEmpty()
+        .withMessage("Contact number is required.")
+        .matches(/^[6-9]\d{9}$/)
+        .withMessage("Please enter a valid 10-digit Indian mobile number."),
+
     // Validate password
     body("password")
         .notEmpty()

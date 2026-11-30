@@ -2,6 +2,9 @@ import express from "express";
 import cors from "cors";
 
 import authRoutes from "./routes/authRoutes.js";
+import licenseRoutes from "./routes/licenseRoutes.js";
+import rideRoutes from "./routes/rideRoutes.js";
+
 import errorHandler from "./middleware/errorMiddleware.js";
 
 // Create Express application
@@ -26,6 +29,12 @@ app.get("/api/health", (req, res) => {
 // Authentication routes
 app.use("/api/auth", authRoutes);
 
+// Driving license routes
+app.use("/api/licenses", licenseRoutes);
+
+app.use("/api/rides", rideRoutes);
+
+// Global error handler (must remain last)
 app.use(errorHandler);
 
 // Export application

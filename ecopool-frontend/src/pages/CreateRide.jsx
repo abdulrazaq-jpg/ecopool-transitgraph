@@ -1,6 +1,6 @@
-
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import axios from "axios";
 
 function CreateRide() {
   const navigate = useNavigate();
@@ -9,61 +9,150 @@ function CreateRide() {
   const isEditing = location.state?.isEditing || false;
   const existingRide = location.state?.ride;
 
+  const API_URL = "http://localhost:8000";
+
+  // Convert date into YYYY-MM-DD format for date input
+  const formatDate = (date) => {
+    if (!date) return "";
+
+    return new Date(date).toLocaleDateString("en-CA");
+  };
+
   const [formData, setFormData] = useState({
     source: existingRide?.source || "",
     destination: existingRide?.destination || "",
-    date: existingRide?.date || "",
+    date: existingRide?.date
+      ? formatDate(existingRide.date)
+      : "",
     time: existingRide?.time || "",
     totalSeats: String(existingRide?.totalSeats || "4"),
     vehicle: existingRide?.vehicle || "",
-    fuelCostEstimate: String(existingRide?.fuelCost ?? ""),
+    vehicleNumber: existingRide?.vehicleNumber || "",
+    fuelCostEstimate: String(
+      existingRide?.fuelCostEstimate ??
+      existingRide?.fuelCost ??
+      ""
+    ),
+    description: existingRide?.description || "",
   });
 
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Get JWT token
+  const getToken = () => {
+    return (
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token")
+    );
+  };
+
+  // Handle input changes
   const handleChange = (e) => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     });
+
+    setError("");
   };
 
-  const handleSubmit = (e) => {
+  // Submit ride
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
+    setError("");
+
+    // Editing is not connected to a backend update endpoint yet
+    if (isEditing) {
+      setError(
+        "Ride editing is not available yet. The backend update feature will be implemented separately."
+      );
+      return;
+    }
+
+    // Check source and destination
     if (
       formData.source.trim().toLowerCase() ===
       formData.destination.trim().toLowerCase()
     ) {
-      setError("Starting point and destination cannot be the same.");
+      setError(
+        "Starting point and destination cannot be the same."
+      );
       return;
     }
 
-    setError("");
+    // Get authentication token
+    const token = getToken();
 
-    if (isEditing) {
-      const updatedRide = {
-        ...existingRide,
-        ...formData,
-        totalSeats: Number(formData.totalSeats),
-        fuelCost: Number(formData.fuelCostEstimate),
-      };
+    if (!token) {
+      setError("Your session has expired. Please login again.");
+      navigate("/login");
+      return;
+    }
 
-      console.log("Updated ride:", updatedRide);
+    // Prepare backend request
+    const rideData = {
+      source: formData.source.trim(),
+      destination: formData.destination.trim(),
+      date: formData.date,
+      time: formData.time,
+      totalSeats: Number(formData.totalSeats),
+      vehicle: formData.vehicle,
+      vehicleNumber: formData.vehicleNumber.trim(),
+      fuelCostEstimate: Number(formData.fuelCostEstimate),
+      description: formData.description.trim(),
+    };
 
-      alert("Ride updated successfully!");
+    try {
+      setIsSubmitting(true);
 
-      navigate("/my-published-rides", {
-        state: {
-          updatedRide,
-        },
-      });
-    } else {
-      console.log("New ride details:", formData);
+      // Send request to backend
+      const response = await axios.post(
+        `${API_URL}/api/rides`,
+        rideData,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
-      alert("Ride details captured! Backend integration is pending.");
+      if (response.data.success) {
+        // Redirect after successful publishing
+        navigate("/my-published-rides", {
+          state: {
+            publishedRide: response.data.ride,
+          },
+        });
+      }
 
-      navigate("/find-rides");
+    } catch (err) {
+      console.error("Ride publishing error:", err);
+
+      const responseData = err.response?.data;
+
+      if (responseData?.errors?.length) {
+        setError(
+          responseData.errors
+            .map((item) => item.msg)
+            .join(" ")
+        );
+      } else {
+        setError(
+          responseData?.message ||
+          "Something went wrong while publishing your ride."
+        );
+      }
+
+      // Handle authentication errors
+      if (err.response?.status === 401) {
+        setError("Your session has expired. Please login again.");
+        navigate("/login");
+      }
+
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -255,6 +344,22 @@ function CreateRide() {
 
           </div>
 
+          {/* Vehicle Number */}
+          <div className="flex flex-col gap-2 mb-5">
+            <label className={labelStyle}>
+              Vehicle Registration Number (Optional)
+            </label>
+
+            <input
+              type="text"
+              name="vehicleNumber"
+              value={formData.vehicleNumber}
+              onChange={handleChange}
+              placeholder="Example: KA01AB1234"
+              className={inputStyle}
+            />
+          </div>
+
           <hr className="border-gray-200 my-6" />
 
           {/* Cost Details */}
@@ -279,6 +384,27 @@ function CreateRide() {
             />
           </div>
 
+          {/* Description */}
+          <div className="flex flex-col gap-2 mb-5">
+            <label className={labelStyle}>
+              Additional Information (Optional)
+            </label>
+
+            <textarea
+              name="description"
+              value={formData.description}
+              onChange={handleChange}
+              placeholder="Add information about your journey..."
+              maxLength={500}
+              rows={4}
+              className={inputStyle}
+            />
+
+            <p className="text-xs text-gray-400 text-right">
+              {formData.description.length}/500 characters
+            </p>
+          </div>
+
           {/* Error Message */}
           {error && (
             <p className="text-red-600 text-sm font-medium mt-3">
@@ -298,16 +424,22 @@ function CreateRide() {
                     : "/dashboard"
                 )
               }
-              className="px-6 py-3 bg-white border border-gray-300 rounded-lg font-semibold hover:bg-gray-100 transition"
+              disabled={isSubmitting}
+              className="px-6 py-3 bg-white border border-gray-300 rounded-lg font-semibold hover:bg-gray-100 transition disabled:opacity-50"
             >
               Cancel
             </button>
 
             <button
               type="submit"
-              className="px-6 py-3 bg-[#00a651] text-white rounded-lg font-bold hover:bg-green-700 transition shadow-sm"
+              disabled={isSubmitting}
+              className="px-6 py-3 bg-[#00a651] text-white rounded-lg font-bold hover:bg-green-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isEditing ? "Update Ride" : "Publish Ride"}
+              {isSubmitting
+                ? "Publishing..."
+                : isEditing
+                  ? "Update Ride"
+                  : "Publish Ride"}
             </button>
 
           </div>

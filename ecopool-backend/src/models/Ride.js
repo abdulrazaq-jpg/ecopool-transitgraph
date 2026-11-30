@@ -1,0 +1,103 @@
+import mongoose from "mongoose";
+
+const rideSchema = new mongoose.Schema(
+    {
+        // User who published this ride
+        publisher: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true
+        },
+
+        // Journey details
+        source: {
+            type: String,
+            required: [true, "Source location is required."],
+            trim: true
+        },
+
+        destination: {
+            type: String,
+            required: [true, "Destination is required."],
+            trim: true
+        },
+
+        date: {
+            type: Date,
+            required: [true, "Travel date is required."]
+        },
+
+        time: {
+            type: String,
+            required: [true, "Departure time is required."],
+            trim: true
+        },
+
+        // Passenger capacity (excluding driver)
+        totalSeats: {
+            type: Number,
+            required: true,
+            min: 1,
+            max: 7,
+            validate: {
+                validator: Number.isInteger,
+                message: "Total seats must be a whole number."
+            }
+        },
+
+        availableSeats: {
+            type: Number,
+            required: true,
+            min: 0,
+            validate: {
+                validator: function (value) {
+                    return Number.isInteger(value) &&
+                        value <= this.totalSeats;
+                },
+                message: "Available seats cannot exceed total seats."
+            }
+        },
+
+        // Vehicle details
+        vehicle: {
+            type: String,
+            required: true,
+            enum: ["Car", "Bike", "Other"]
+        },
+
+        vehicleNumber: {
+            type: String,
+            trim: true,
+            default: ""
+        },
+
+        // Estimated total journey fuel cost
+        fuelCostEstimate: {
+            type: Number,
+            required: true,
+            min: 0
+        },
+
+        description: {
+            type: String,
+            trim: true,
+            maxlength: 500,
+            default: ""
+        },
+
+        // Ride lifecycle
+        status: {
+            type: String,
+            enum: ["ACTIVE", "CANCELLED", "COMPLETED"],
+            default: "ACTIVE"
+        }
+    },
+    {
+        timestamps: true
+    }
+);
+
+// Export Ride model
+const Ride = mongoose.model("Ride", rideSchema);
+
+export default Ride;

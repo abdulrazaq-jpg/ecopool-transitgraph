@@ -19,9 +19,16 @@ export default function Register() {
         const registrationData = {
             accountType: formData.get("accountType"),
             institutionalId: formData.get("institutionalId").trim(),
+            contactNumber: formData.get("contactNumber").trim(),
             password: formData.get("password"),
             confirmPassword: formData.get("confirmPassword")
         };
+
+        // Validate Indian mobile number
+        if (!/^[6-9]\d{9}$/.test(registrationData.contactNumber)) {
+            setError("Please enter a valid 10-digit Indian mobile number.");
+            return;
+        }
 
         // Check password confirmation
         if (
@@ -239,7 +246,6 @@ export default function Register() {
 
                 </div>
 
-
                 {/* RIGHT PANEL */}
                 <div className="px-8 py-12 md:px-12 lg:px-14">
 
@@ -287,7 +293,6 @@ export default function Register() {
 
                         </div>
 
-
                         {/* Institutional ID */}
                         <div>
 
@@ -305,6 +310,25 @@ export default function Register() {
 
                         </div>
 
+                        {/* Contact Number */}
+                        <div>
+
+                            <label className="block text-sm font-semibold text-gray-800 mb-2">
+                                Contact Number *
+                            </label>
+
+                            <input
+                                type="tel"
+                                name="contactNumber"
+                                placeholder="Enter your 10-digit mobile number"
+                                required
+                                maxLength={10}
+                                pattern="[6-9][0-9]{9}"
+                                title="Enter a valid 10-digit Indian mobile number."
+                                className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                            />
+
+                        </div>
 
                         {/* Password Fields */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -326,7 +350,6 @@ export default function Register() {
 
                             </div>
 
-
                             <div>
 
                                 <label className="block text-sm font-semibold text-gray-800 mb-2">
@@ -346,7 +369,6 @@ export default function Register() {
 
                         </div>
 
-
                         {/* Error Message */}
                         {error && (
                             <div
@@ -356,7 +378,6 @@ export default function Register() {
                                 {error}
                             </div>
                         )}
-
 
                         {/* Success Message */}
                         {success && (
@@ -368,7 +389,6 @@ export default function Register() {
                             </div>
                         )}
 
-
                         {/* Submit Button */}
                         <button
                             type="submit"
@@ -379,7 +399,6 @@ export default function Register() {
                         </button>
 
                     </form>
-
 
                     {/* Login Link */}
                     <div className="border-t border-gray-200 mt-7 pt-6 text-center text-sm text-gray-600">

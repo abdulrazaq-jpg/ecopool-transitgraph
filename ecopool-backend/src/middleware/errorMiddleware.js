@@ -1,12 +1,32 @@
+import multer from "multer";
+
 const errorHandler = (err, req, res, next) => {
 
     console.error(err.stack);
 
-    const statusCode = err.statusCode || 500;
+    let statusCode = err.statusCode || 500;
+    let message = err.message || "Internal Server Error";
+
+    // Handle Multer errors
+    if (err instanceof multer.MulterError) {
+
+        if (err.code === "LIMIT_FILE_SIZE") {
+            statusCode = 413;
+            message = "File size exceeds the maximum limit of 5 MB.";
+        } else {
+            statusCode = 400;
+            message = "Invalid file upload.";
+        }
+    }
+
+    // Handle unexpected server errors safely
+    if (statusCode >= 500 && process.env.NODE_ENV === "production") {
+        message = "Internal Server Error";
+    }
 
     res.status(statusCode).json({
         success: false,
-        message: err.message || "Internal Server Error"
+        message
     });
 
 };

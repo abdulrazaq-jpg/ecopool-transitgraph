@@ -14,6 +14,7 @@ export const registerUser = async (req, res, next) => {
     try {
         const {
             institutionalId,
+            contactNumber,
             password,
             accountType
         } = req.body;
@@ -39,7 +40,20 @@ export const registerUser = async (req, res, next) => {
 
         const normalizedId = institutionalId.trim().toUpperCase();
 
-        // 3. Find institutional record
+        // 3. Validate contact number
+        if (
+            typeof contactNumber !== "string" ||
+            !/^[6-9]\d{9}$/.test(contactNumber.trim())
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid 10-digit Indian mobile number."
+            });
+        }
+
+        const normalizedContactNumber = contactNumber.trim();
+
+        // 4. Find institutional record
         let institutionalRecord;
 
         if (accountType === "Student") {
@@ -54,7 +68,7 @@ export const registerUser = async (req, res, next) => {
             );
         }
 
-        // 4. Reject unverified institutional IDs
+        // 5. Reject unverified institutional IDs
         if (!institutionalRecord) {
             return res.status(400).json({
                 success: false,
@@ -62,19 +76,20 @@ export const registerUser = async (req, res, next) => {
             });
         }
 
-        // 5. Get official details from institutional dataset
+        // 6. Get official details from institutional dataset
         const userData = {
             fullName: institutionalRecord.fullName,
             email: institutionalRecord.email.toLowerCase(),
             institutionalId: normalizedId,
             accountType,
+            contactNumber: normalizedContactNumber,
             department: institutionalRecord.department || null,
             semester: institutionalRecord.semester ?? null,
             division: institutionalRecord.division || null,
             section: institutionalRecord.section || null
         };
 
-        // 6. Check for existing email or institutional ID
+        // 7. Check for existing email or institutional ID
         const existingUser = await User.findOne({
             $or: [
                 { email: userData.email },
@@ -98,16 +113,16 @@ export const registerUser = async (req, res, next) => {
             }
         }
 
-        // 7. Hash password
+        // 8. Hash password
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        // 8. Create EcoPool account
+        // 9. Create EcoPool account
         const newUser = await User.create({
             ...userData,
             password: hashedPassword
         });
 
-        // 9. Return registration response
+        // 10. Return registration response
         return res.status(201).json({
             success: true,
             message: "Registration successful!",
@@ -117,6 +132,7 @@ export const registerUser = async (req, res, next) => {
                 email: newUser.email,
                 institutionalId: newUser.institutionalId,
                 accountType: newUser.accountType,
+                contactNumber: newUser.contactNumber,
                 department: newUser.department,
                 semester: newUser.semester,
                 division: newUser.division,
@@ -189,6 +205,7 @@ export const loginUser = async (req, res, next) => {
                 email: user.email,
                 institutionalId: user.institutionalId,
                 accountType: user.accountType,
+                contactNumber: user.contactNumber,
                 department: user.department,
                 semester: user.semester,
                 division: user.division,
@@ -228,7 +245,9 @@ export const getCurrentUser = async (req, res, next) => {
                 department: user.department,
                 semester: user.semester,
                 division: user.division,
-                section: user.section
+                section: user.section,
+                contactNumber: user.contactNumber,
+                profilePhoto: user.profilePhoto
             }
         });
 
