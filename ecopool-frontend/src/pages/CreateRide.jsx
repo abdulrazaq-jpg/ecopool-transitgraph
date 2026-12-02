@@ -49,9 +49,20 @@ function CreateRide() {
 
   // Handle input changes
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
+    const { name, value } = e.target;
+
+    setFormData((prev) => {
+      const updated = {
+        ...prev,
+        [name]: value,
+      };
+
+      // Restrict Bike rides to 1 passenger seat
+      if (name === "vehicle" && value === "Bike") {
+        updated.totalSeats = "1";
+      }
+
+      return updated;
     });
 
     setError("");
@@ -79,6 +90,15 @@ function CreateRide() {
       setError(
         "Starting point and destination cannot be the same."
       );
+      return;
+    }
+
+    // Enforce vehicle-specific passenger capacity
+    if (
+      formData.vehicle === "Bike" &&
+      Number(formData.totalSeats) > 1
+    ) {
+      setError("Bike rides can have at most 1 passenger seat.");
       return;
     }
 
@@ -315,9 +335,12 @@ function CreateRide() {
                 required
                 className={inputStyle}
               >
-                {[1, 2, 3, 4, 5, 6, 7].map((seat) => (
+                {(formData.vehicle === "Bike"
+                  ? [1]
+                  : [1, 2, 3, 4, 5, 6, 7]
+                ).map((seat) => (
                   <option key={seat} value={seat}>
-                    {seat} Seats
+                    {seat} {seat === 1 ? "Seat" : "Seats"}
                   </option>
                 ))}
               </select>

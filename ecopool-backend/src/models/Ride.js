@@ -39,10 +39,21 @@ const rideSchema = new mongoose.Schema(
             required: true,
             min: 1,
             max: 7,
-            validate: {
-                validator: Number.isInteger,
-                message: "Total seats must be a whole number."
-            }
+            validate: [
+                {
+                    validator: Number.isInteger,
+                    message: "Total seats must be a whole number."
+                },
+                {
+                    validator: function (value) {
+                        if (this.vehicle === "Bike") {
+                            return value === 1;
+                        }
+                        return true;
+                    },
+                    message: "Bike rides can have at most 1 passenger seat."
+                }
+            ]
         },
 
         availableSeats: {

@@ -64,7 +64,14 @@ export const createRideValidator = [
         .notEmpty()
         .withMessage("Total seats are required.")
         .isInt({ min: 1, max: 7 })
-        .withMessage("Total seats must be between 1 and 7."),
+        .withMessage("Total seats must be between 1 and 7.")
+        .custom((value, { req }) => {
+            if (req.body.vehicle === "Bike" && Number(value) > 1) {
+                throw new Error("Bike rides can have at most 1 passenger seat.");
+            }
+
+            return true;
+        }),
 
     // Validate vehicle type
     body("vehicle")
