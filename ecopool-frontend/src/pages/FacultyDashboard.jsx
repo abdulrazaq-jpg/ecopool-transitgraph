@@ -1,21 +1,17 @@
 
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
-// Temporary sample data — backend integration will come later.
-const availableRides = [];
-const publishedRides = [];
-const submittedRequests = [];
-const receivedRequests = [];
-const upcomingRides = [];
-
-const unreadNotifications = 0;
+const API_URL = "http://localhost:8000";
 
 const StatusBadge = ({ status }) => {
   const styles = {
-    Pending: "bg-yellow-100 text-yellow-700",
-    Accepted: "bg-green-100 text-green-700",
-    Rejected: "bg-red-100 text-red-700",
+    PENDING: "bg-yellow-100 text-yellow-700",
+    ACCEPTED: "bg-green-100 text-green-700",
+    REJECTED: "bg-red-100 text-red-700",
+    CANCELLED: "bg-gray-100 text-gray-600",
   };
 
   return (
@@ -54,7 +50,9 @@ const RideCard = ({ ride }) => (
         </h3>
       </div>
 
-      <span className="text-green-700 text-xl">🚗</span>
+      <span className="text-green-700 text-xl">
+        {ride.vehicle === "Bike" ? "🏍️" : "🚗"}
+      </span>
     </div>
 
     <div className="grid grid-cols-2 gap-3 mt-4 text-sm text-gray-600">
@@ -89,12 +87,203 @@ const RideCard = ({ ride }) => (
 const FacultyDashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
   const facultyName = user?.fullName || "Faculty";
+
+  const [availableRides, setAvailableRides] = useState([]);
+  const [publishedRides, setPublishedRides] = useState([]);
+  const [submittedRequests, setSubmittedRequests] = useState([]);
+  const [receivedRequests, setReceivedRequests] = useState([]);
+  const [upcomingRides, setUpcomingRides] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const getToken = () => {
+    return (
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token")
+    );
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "N/A";
+
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  };
+
+  const isFutureRide = (ride) => {
+    if (ride.status !== "ACTIVE") return false;
+
+    const departure = new Date(
+      `${new Date(ride.date).toISOString().split("T")[0]}T${ride.time}`
+    );
+
+    return departure > new Date();
+  };
 
   const handleLogout = () => {
     logout();
     navigate("/login");
   };
+
+  // FETCH DASHBOARD DATA
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const token = getToken();
+
+        if (!token) {
+          navigate("/login");
+          return;
+        }
+
+        const headers = {
+          Authorization: `Bearer ${token}`,
+        };
+
+        const [
+          availableResponse,
+          publishedResponse,
+          submittedResponse,
+          receivedResponse,
+          notificationResponse,
+        ] = await Promise.all([
+          axios.get(`${API_URL}/api/rides/available`, { headers }),
+          axios.get(`${API_URL}/api/rides/my-published`, { headers }),
+          axios.get(`${API_URL}/api/rides/my-requests`, { headers }),
+          axios.get(`${API_URL}/api/rides/host/requests`, { headers }),
+          axios.get(`${API_URL}/api/notifications`, { headers }),
+        ]);
+
+        const available = availableResponse.data.rides || [];
+        const published = publishedResponse.data.rides || [];
+        const submitted = submittedResponse.data.requests || [];
+        const received = receivedResponse.data.requests || [];
+
+        setAvailableRides(
+          available.map((ride) => ({
+            id: ride._id,
+            source: ride.source,
+            destination: ride.destination,
+            date: formatDate(ride.date),
+            time: ride.time,
+            host: ride.publisher?.fullName || "EcoPool Member",
+            seats: ride.availableSeats,
+            vehicle: ride.vehicle,
+          }))
+        );
+
+        setPublishedRides(
+          published.map((ride) => ({
+            id: ride._id,
+            source: ride.source,
+            destination: ride.destination,
+            date: formatDate(ride.date),
+            time: ride.time,
+            seats: ride.availableSeats,
+            vehicle: ride.vehicle,
+            status: ride.status,
+          }))
+        );
+
+        setSubmittedRequests(
+          submitted.map((request) => ({
+            id: request._id,
+            source: request.ride?.source || "Unknown",
+            destination: request.ride?.destination || "Unknown",
+            status: request.status,
+          }))
+        );
+
+        setReceivedRequests(
+          received.map((request) => ({
+            id: request._id,
+            passenger:
+              request.passenger?.fullName || "EcoPool Member",
+            source: request.ride?.source || "Unknown",
+            destination: request.ride?.destination || "Unknown",
+            status: request.status,
+          }))
+        );
+
+        setUnreadNotifications(
+          notificationResponse.data.unreadCount || 0
+        );
+
+        // HOST UPCOMING RIDES
+        const hostUpcoming = published
+          .filter(isFutureRide)
+          .map((ride) => ({
+            id: ride._id,
+            source: ride.source,
+            destination: ride.destination,
+            date: formatDate(ride.date),
+            time: ride.time,
+            role: "Host",
+          }));
+
+        // ACCEPTED PASSENGER UPCOMING RIDES
+        const passengerUpcoming = submitted
+          .filter(
+            (request) =>
+              request.status === "ACCEPTED" &&
+              request.ride &&
+              isFutureRide(request.ride)
+          )
+          .map((request) => ({
+            id: request.ride._id,
+            source: request.ride.source,
+            destination: request.ride.destination,
+            date: formatDate(request.ride.date),
+            time: request.ride.time,
+            role: "Passenger",
+          }));
+
+        setUpcomingRides([
+          ...hostUpcoming,
+          ...passengerUpcoming,
+        ]);
+
+      } catch (err) {
+        console.error("Faculty dashboard error:", err);
+
+        if (err.response?.status === 401) {
+          logout();
+          navigate("/login");
+          return;
+        }
+
+        setError(
+          err.response?.data?.message ||
+          "Unable to load dashboard information."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboardData();
+  }, [logout, navigate]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#effcf4]">
+        <p className="text-lg font-semibold text-green-700">
+          Loading Faculty Dashboard...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#effcf4]">
@@ -125,13 +314,12 @@ const FacultyDashboard = () => {
             className="flex items-center gap-2 text-gray-700 font-medium hover:text-green-700"
           >
             <span className="bg-green-100 text-green-700 rounded-full w-9 h-9 flex items-center justify-center">
-              {facultyName ? facultyName.charAt(0).toUpperCase() : "F"}
+              {facultyName.charAt(0).toUpperCase()}
             </span>
 
             <span className="hidden sm:block">My Profile</span>
           </Link>
 
-          {/* My Ride Requests */}
           <Link
             to="/my-ride-requests"
             className="text-sm font-semibold text-gray-600 hover:text-green-700"
@@ -159,7 +347,7 @@ const FacultyDashboard = () => {
             </p>
 
             <h1 className="text-3xl font-bold text-gray-800 mt-2">
-              Welcome, {facultyName || "Faculty"}! 👋
+              Welcome, {facultyName}! 👋
             </h1>
 
             <p className="text-gray-500 mt-2">
@@ -183,6 +371,13 @@ const FacultyDashboard = () => {
             </Link>
           </div>
         </section>
+
+        {/* Error */}
+        {error && (
+          <div className="bg-red-100 text-red-700 p-4 rounded-lg mb-6">
+            {error}
+          </div>
+        )}
 
         {/* Quick Statistics */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-9">
@@ -233,7 +428,6 @@ const FacultyDashboard = () => {
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-
             {availableRides.length > 0 ? (
               availableRides.map((ride) => (
                 <RideCard key={ride.id} ride={ride} />
@@ -243,7 +437,6 @@ const FacultyDashboard = () => {
                 No available rides at the moment.
               </p>
             )}
-
           </div>
         </section>
 
@@ -255,7 +448,6 @@ const FacultyDashboard = () => {
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
             {publishedRides.length > 0 ? (
               publishedRides.map((ride) => (
                 <RideCard key={ride.id} ride={ride} />
@@ -265,7 +457,6 @@ const FacultyDashboard = () => {
                 You haven't published any rides yet.
               </p>
             )}
-
           </div>
         </section>
 
@@ -274,14 +465,12 @@ const FacultyDashboard = () => {
 
           {/* Submitted Requests */}
           <div className="bg-white rounded-xl p-5 shadow-sm">
-
             <SectionHeading
               title="My Submitted Requests"
               link="/my-ride-requests"
             />
 
             <div className="space-y-4">
-
               {submittedRequests.length > 0 ? (
                 submittedRequests.map((request) => (
                   <div
@@ -289,7 +478,6 @@ const FacultyDashboard = () => {
                     className="border-b border-gray-100 pb-4 last:border-0 last:pb-0"
                   >
                     <div className="flex justify-between items-center gap-3">
-
                       <div>
                         <h3 className="font-semibold text-gray-800">
                           {request.source} → {request.destination}
@@ -301,7 +489,6 @@ const FacultyDashboard = () => {
                       </div>
 
                       <StatusBadge status={request.status} />
-
                     </div>
                   </div>
                 ))
@@ -310,20 +497,17 @@ const FacultyDashboard = () => {
                   You haven't submitted any ride requests.
                 </p>
               )}
-
             </div>
           </div>
 
           {/* Received Requests */}
           <div className="bg-white rounded-xl p-5 shadow-sm">
-
             <SectionHeading
               title="Requests Received"
               link="/ride-requests"
             />
 
             <div className="space-y-4">
-
               {receivedRequests.length > 0 ? (
                 receivedRequests.map((request) => (
                   <div
@@ -331,7 +515,6 @@ const FacultyDashboard = () => {
                     className="border-b border-gray-100 pb-4 last:border-0 last:pb-0"
                   >
                     <div className="flex justify-between items-center gap-3">
-
                       <div>
                         <h3 className="font-semibold text-gray-800">
                           {request.passenger}
@@ -343,7 +526,6 @@ const FacultyDashboard = () => {
                       </div>
 
                       <StatusBadge status={request.status} />
-
                     </div>
 
                     <Link
@@ -359,29 +541,25 @@ const FacultyDashboard = () => {
                   No ride requests received.
                 </p>
               )}
-
             </div>
           </div>
         </section>
 
         {/* Upcoming Rides */}
         <section className="mb-9">
-
           <SectionHeading
             title="My Upcoming Rides"
             link="/my-published-rides"
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
             {upcomingRides.length > 0 ? (
-              upcomingRides.map((ride) => (
+              upcomingRides.map((ride, index) => (
                 <div
-                  key={ride.id}
+                  key={`${ride.id}-${ride.role}-${index}`}
                   className="bg-white rounded-xl p-5 shadow-sm border-l-4 border-green-500"
                 >
                   <div className="flex justify-between items-center">
-
                     <span className="text-xs font-semibold text-green-700 bg-green-50 px-3 py-1 rounded-full">
                       {ride.role}
                     </span>
@@ -410,7 +588,6 @@ const FacultyDashboard = () => {
                 You have no upcoming rides.
               </p>
             )}
-
           </div>
         </section>
 
@@ -433,7 +610,6 @@ const FacultyDashboard = () => {
           >
             View Notifications →
           </Link>
-
         </section>
 
       </main>

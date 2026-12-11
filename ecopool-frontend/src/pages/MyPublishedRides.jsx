@@ -1,88 +1,136 @@
 
-import React, { useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 
-const sampleRides = [
-  {
-    id: 1,
-    source: "Hubballi",
-    destination: "Dharwad",
-    date: "2026-11-14",
-    time: "08:30 AM",
-    totalSeats: 4,
-    availableSeats: 2,
-    vehicle: "Car",
-    fuelCost: 200,
-    status: "Active",
-    requests: 2,
-  },
-  {
-    id: 2,
-    source: "Dharwad",
-    destination: "Hubballi",
-    date: "2026-11-16",
-    time: "09:00 AM",
-    totalSeats: 3,
-    availableSeats: 3,
-    vehicle: "Car",
-    fuelCost: 150,
-    status: "Active",
-    requests: 0,
-  },
-  {
-    id: 3,
-    source: "Hubballi",
-    destination: "Belgaum",
-    date: "2026-11-18",
-    time: "07:00 AM",
-    totalSeats: 4,
-    availableSeats: 1,
-    vehicle: "Car",
-    fuelCost: 350,
-    status: "Active",
-    requests: 3,
-  },
-];
+const API_URL = "http://localhost:8000";
 
 function MyPublishedRides() {
   const navigate = useNavigate();
-  const location = useLocation();
 
-  const [rides, setRides] = useState(() => {
-    const updatedRide = location.state?.updatedRide;
+  const [rides, setRides] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-    if (!updatedRide) return sampleRides;
-
-    return sampleRides.map((ride) =>
-      ride.id === updatedRide.id ? updatedRide : ride
+  const getToken = () => {
+    return (
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token")
     );
-  });
+  };
 
-  const handleCancel = (id) => {
+  // FETCH PUBLISHED RIDES
+  const fetchRides = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const token = getToken();
+
+      const response = await axios.get(
+        `${API_URL}/api/rides/my-published`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      setRides(response.data.rides || []);
+    } catch (err) {
+      console.error("Error fetching published rides:", err);
+
+      if (err.response?.status === 401) {
+        navigate("/login");
+        return;
+      }
+
+      setError(
+        err.response?.data?.message ||
+        "Unable to load your published rides."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRides();
+  }, []);
+
+  // CANCEL RIDE
+  const handleCancel = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to cancel this ride?"
     );
 
     if (!confirmed) return;
 
-    setRides((prevRides) =>
-      prevRides.map((ride) =>
-        ride.id === id
-          ? { ...ride, status: "Cancelled" }
-          : ride
-      )
-    );
+    try {
+      const token = getToken();
+
+      await axios.patch(
+        `${API_URL}/api/rides/${id}/cancel`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      alert("Ride cancelled successfully!");
+
+      fetchRides();
+    } catch (err) {
+      console.error("Error cancelling ride:", err);
+
+      alert(
+        err.response?.data?.message ||
+        "Unable to cancel this ride."
+      );
+    }
   };
 
+  // EDIT RIDE
   const handleEdit = (ride) => {
     navigate("/create-ride", {
-      state: { ride, isEditing: true },
+      state: {
+        ride,
+        isEditing: true,
+      },
     });
   };
 
   const activeRides = rides.filter(
-    (ride) => ride.status === "Active"
+    (ride) => ride.status === "ACTIVE"
   );
+
+  const formatDate = (date) => {
+    if (!date) return "N/A";
+
+    return new Date(date).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
+  const formatTime = (time) => {
+    if (!time) return "N/A";
+
+    return time;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f5faf7]">
+        <p className="text-lg font-semibold text-gray-600">
+          Loading your published rides...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f5faf7] text-[#172033] font-sans">
@@ -143,6 +191,19 @@ function MyPublishedRides() {
 
         </div>
 
+        {/* Error Message */}
+        {error && (
+          <div className="bg-red-100 text-red-700 p-4 rounded-lg mb-6">
+            {error}
+            <button
+              onClick={fetchRides}
+              className="ml-3 underline font-bold"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-9">
 
@@ -166,10 +227,7 @@ function MyPublishedRides() {
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
             <h2 className="text-3xl font-bold text-[#00a651]">
-              {rides.reduce(
-                (total, ride) => total + ride.requests,
-                0
-              )}
+              —
             </h2>
             <p className="text-gray-500 mt-2">
               Received Requests
@@ -208,7 +266,7 @@ function MyPublishedRides() {
 
             {rides.map((ride) => (
               <div
-                key={ride.id}
+                key={ride._id}
                 className="bg-white rounded-xl p-6 shadow-sm hover:shadow-md transition"
               >
 
@@ -221,7 +279,7 @@ function MyPublishedRides() {
 
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      ride.status === "Active"
+                      ride.status === "ACTIVE"
                         ? "bg-green-100 text-green-700"
                         : "bg-red-100 text-red-700"
                     }`}
@@ -265,14 +323,14 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       Travel Date
                     </p>
-                    <strong>{ride.date}</strong>
+                    <strong>{formatDate(ride.date)}</strong>
                   </div>
 
                   <div>
                     <p className="text-xs text-gray-500 mb-1">
                       Departure
                     </p>
-                    <strong>{ride.time}</strong>
+                    <strong>{formatTime(ride.time)}</strong>
                   </div>
 
                   <div>
@@ -288,7 +346,9 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       Fuel Cost
                     </p>
-                    <strong>₹{ride.fuelCost}</strong>
+                    <strong>
+                      ₹{ride.fuelCostEstimate ?? 0}
+                    </strong>
                   </div>
 
                 </div>
@@ -297,12 +357,12 @@ function MyPublishedRides() {
                 <div className="flex flex-wrap justify-between items-center gap-3 border-t border-gray-100 pt-4 text-sm text-gray-600">
 
                   <span>
-                    {ride.requests} passenger request(s)
+                    Manage passenger requests
                   </span>
 
                   <button
                     onClick={() =>
-                      navigate(`/ride/${ride.id}`)
+                      navigate(`/ride/${ride._id}`)
                     }
                     className="text-[#00a651] font-bold hover:text-green-700 transition"
                   >
@@ -316,15 +376,15 @@ function MyPublishedRides() {
 
                   <button
                     onClick={() => handleEdit(ride)}
-                    disabled={ride.status !== "Active"}
+                    disabled={ride.status !== "ACTIVE"}
                     className="flex-1 min-w-[100px] bg-green-100 text-green-700 px-3 py-2.5 rounded-lg font-semibold hover:bg-green-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Edit Ride
                   </button>
 
                   <button
-                    onClick={() => handleCancel(ride.id)}
-                    disabled={ride.status !== "Active"}
+                    onClick={() => handleCancel(ride._id)}
+                    disabled={ride.status !== "ACTIVE"}
                     className="flex-1 min-w-[100px] bg-red-100 text-red-700 px-3 py-2.5 rounded-lg font-semibold hover:bg-red-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel Ride

@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const rideRequestSchema = new mongoose.Schema(
@@ -39,13 +40,25 @@ const rideRequestSchema = new mongoose.Schema(
     }
 );
 
-// Prevent duplicate requests from the same passenger for the same ride
+// Prevent multiple pending or accepted requests
+// from the same passenger for the same ride.
+//
+// Rejected and cancelled requests do not block
+// the passenger from requesting again.
 rideRequestSchema.index(
     { ride: 1, passenger: 1 },
-    { unique: true }
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: { $in: ["PENDING", "ACCEPTED"] }
+        }
+    }
 );
 
 // Export RideRequest model
-const RideRequest = mongoose.model("RideRequest", rideRequestSchema);
+const RideRequest = mongoose.model(
+    "RideRequest",
+    rideRequestSchema
+);
 
 export default RideRequest;

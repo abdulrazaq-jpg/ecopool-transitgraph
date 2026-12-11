@@ -1,14 +1,118 @@
+
 import express from "express";
 
-import { createRide } from "../controllers/rideController.js";
+import {
+    createRide,
+    searchRides,
+    getRideById,
+    getMyPublishedRides,
+    getAvailableRides
+} from "../controllers/rideController.js";
+
+import {
+    createRideRequest,
+    getMyRideRequests,
+    getHostRideRequests,
+    respondToRideRequest
+} from "../controllers/rideRequestController.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
-import { createRideValidator } from "../validators/rideValidator.js";
+
+import {
+    createRideValidator,
+    searchRidesValidator
+} from "../validators/rideValidator.js";
+
 import validate from "../middleware/validationMiddleware.js";
 
 const router = express.Router();
 
-// Create a new ride
+// ==========================================
+// FIND AVAILABLE RIDES
+// ==========================================
+
+router.get(
+    "/search",
+    authMiddleware,
+    searchRidesValidator,
+    validate,
+    searchRides
+);
+
+// ==========================================
+// DASHBOARD: GET AVAILABLE RIDES
+// ==========================================
+
+router.get(
+    "/available",
+    authMiddleware,
+    getAvailableRides
+);
+
+// ==========================================
+// GET MY PUBLISHED RIDES
+// ==========================================
+
+router.get(
+    "/my-published",
+    authMiddleware,
+    getMyPublishedRides
+);
+
+// ==========================================
+// PASSENGER: VIEW MY REQUESTS
+// ==========================================
+
+router.get(
+    "/my-requests",
+    authMiddleware,
+    getMyRideRequests
+);
+
+// ==========================================
+// HOST: VIEW INCOMING REQUESTS
+// ==========================================
+
+router.get(
+    "/host/requests",
+    authMiddleware,
+    getHostRideRequests
+);
+
+// ==========================================
+// HOST: ACCEPT OR REJECT A REQUEST
+// ==========================================
+
+router.patch(
+    "/requests/:requestId/respond",
+    authMiddleware,
+    respondToRideRequest
+);
+
+// ==========================================
+// PASSENGER: REQUEST TO JOIN A RIDE
+// ==========================================
+
+router.post(
+    "/:id/request",
+    authMiddleware,
+    createRideRequest
+);
+
+// ==========================================
+// GET INDIVIDUAL RIDE DETAILS
+// ==========================================
+
+router.get(
+    "/:id",
+    authMiddleware,
+    getRideById
+);
+
+// ==========================================
+// CREATE A NEW RIDE
+// ==========================================
+
 router.post(
     "/",
     authMiddleware,
