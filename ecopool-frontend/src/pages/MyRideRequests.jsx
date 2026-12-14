@@ -1,92 +1,240 @@
 
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
-const initialRequests = [
-  {
-    id: 1,
-    rideId: 1,
-    driver: "Rahul Sharma",
-    source: "Hubballi",
-    destination: "Dharwad",
-    date: "2026-11-14",
-    time: "08:30 AM",
-    vehicle: "Car",
-    status: "Pending",
-  },
-  {
-    id: 2,
-    rideId: 2,
-    driver: "Ananya Patil",
-    source: "Dharwad",
-    destination: "Hubballi",
-    date: "2026-11-15",
-    time: "09:00 AM",
-    vehicle: "Car",
-    status: "Accepted",
-  },
-  {
-    id: 3,
-    rideId: 3,
-    driver: "Kiran Desai",
-    source: "Hubballi",
-    destination: "Belgaum",
-    date: "2026-11-16",
-    time: "07:00 AM",
-    vehicle: "Car",
-    status: "Rejected",
-  },
-];
+const API_URL = "http://localhost:8000";
 
 function MyRideRequests() {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
-  const [requests, setRequests] = useState(initialRequests);
+  // Navigate to the correct dashboard based on account type
+  const dashboardPath =
+    user?.accountType === "Faculty"
+      ? "/faculty-dashboard"
+      : "/student-dashboard";
 
-  const handleCancel = (requestId) => {
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [cancellingId, setCancellingId] = useState(null);
+
+  // Get token from either storage
+  const getToken = () => {
+    return (
+      localStorage.getItem("token") ||
+      sessionStorage.getItem("token")
+    );
+  };
+
+  // ==========================================
+  // FETCH MY RIDE REQUESTS
+  // ==========================================
+
+  const fetchRequests = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const token = getToken();
+
+      if (!token) {
+        navigate("/login");
+        return;
+      }
+
+      const response = await axios.get(
+        `${API_URL}/api/rides/my-requests`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      setRequests(response.data.requests || []);
+
+    } catch (err) {
+      console.error("Error fetching ride requests:", err);
+
+      if (err.response?.status === 401) {
+        logout();
+        navigate("/login");
+        return;
+      }
+
+      setError(
+        err.response?.data?.message ||
+        "Failed to load your ride requests."
+      );
+
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRequests();
+  }, []);
+
+  // ==========================================
+  // FORMAT DATE
+  // ==========================================
+
+  const formatDate = (date) => {
+    if (!date) return "Not available";
+
+    const dateString = String(date).split("T")[0];
+    const parts = dateString.split("-");
+
+    if (parts.length !== 3) return dateString;
+
+    const [year, month, day] = parts;
+
+    return new Date(
+      Number(year),
+      Number(month) - 1,
+      Number(day)
+    ).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+  };
+
+  // ==========================================
+  // FORMAT TIME
+  // ==========================================
+
+  const formatTime = (time) => {
+    if (!time) return "Not available";
+
+    const timeString = String(time);
+
+    if (/AM|PM/i.test(timeString)) {
+      return timeString;
+    }
+
+    const [hours, minutes] = timeString.split(":");
+
+    if (hours === undefined || minutes === undefined) {
+      return timeString;
+    }
+
+    const date = new Date();
+    date.setHours(Number(hours), Number(minutes), 0, 0);
+
+    return date.toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  };
+
+  // ==========================================
+  // CANCEL RIDE REQUEST
+  // ==========================================
+
+  const handleCancel = async (requestId) => {
     const confirmed = window.confirm(
       "Are you sure you want to cancel this ride request?"
     );
 
     if (!confirmed) return;
 
-    setRequests((prevRequests) =>
-      prevRequests.map((request) =>
-        request.id === requestId
-          ? { ...request, status: "Cancelled" }
-          : request
-      )
-    );
+    try {
+      setCancellingId(requestId);
+      setError("");
+
+      const token = getToken();
+
+      if (!token) {
+        navigate("/login");
+        return;
+      }
+
+      const response = await axios.patch(
+        `${API_URL}/api/rides/requests/${requestId}/cancel`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      alert(
+        response.data.message ||
+        "Ride request cancelled successfully."
+      );
+
+      await fetchRequests();
+
+    } catch (err) {
+      console.error("Error cancelling ride request:", err);
+
+      if (err.response?.status === 401) {
+        logout();
+        navigate("/login");
+        return;
+      }
+
+      alert(
+        err.response?.data?.message ||
+        "Failed to cancel ride request."
+      );
+
+    } finally {
+      setCancellingId(null);
+    }
   };
+
+  // ==========================================
+  // SUMMARY COUNTS
+  // ==========================================
 
   const totalRequests = requests.length;
 
   const pendingRequests = requests.filter(
-    (request) => request.status === "Pending"
+    (request) => request.status === "PENDING"
   ).length;
 
   const acceptedRequests = requests.filter(
-    (request) => request.status === "Accepted"
+    (request) => request.status === "ACCEPTED"
   ).length;
 
   const cancelledRequests = requests.filter(
-    (request) => request.status === "Cancelled"
+    (request) => request.status === "CANCELLED"
   ).length;
+
+  // ==========================================
+  // STATUS STYLE
+  // ==========================================
 
   const getStatusStyle = (status) => {
     switch (status) {
-      case "Pending":
+      case "PENDING":
         return "bg-yellow-100 text-yellow-700";
-      case "Accepted":
+
+      case "ACCEPTED":
         return "bg-green-100 text-green-700";
-      case "Rejected":
+
+      case "REJECTED":
         return "bg-red-100 text-red-700";
-      case "Cancelled":
+
+      case "CANCELLED":
         return "bg-gray-100 text-gray-600";
+
       default:
         return "bg-gray-100 text-gray-600";
     }
   };
+
+  // ==========================================
+  // MAIN UI
+  // ==========================================
 
   return (
     <div className="min-h-screen bg-[#f5faf7] text-[#172033] font-sans">
@@ -99,8 +247,9 @@ function MyRideRequests() {
         </h2>
 
         <div className="flex flex-wrap items-center gap-5">
+
           <Link
-            to="/dashboard"
+            to={dashboardPath}
             className="font-semibold hover:text-green-600 transition"
           >
             Dashboard
@@ -133,6 +282,7 @@ function MyRideRequests() {
           >
             My Profile
           </Link>
+
         </div>
       </nav>
 
@@ -154,36 +304,26 @@ function MyRideRequests() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-9">
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
-            <p className="text-gray-500 text-sm mb-2">
-              Total Requests
-            </p>
-            <h2 className="text-3xl font-bold">
-              {totalRequests}
-            </h2>
+            <p className="text-gray-500 text-sm mb-2">Total Requests</p>
+            <h2 className="text-3xl font-bold">{totalRequests}</h2>
           </div>
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
-            <p className="text-gray-500 text-sm mb-2">
-              Pending Requests
-            </p>
+            <p className="text-gray-500 text-sm mb-2">Pending Requests</p>
             <h2 className="text-3xl font-bold text-yellow-600">
               {pendingRequests}
             </h2>
           </div>
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
-            <p className="text-gray-500 text-sm mb-2">
-              Accepted Requests
-            </p>
+            <p className="text-gray-500 text-sm mb-2">Accepted Requests</p>
             <h2 className="text-3xl font-bold text-green-600">
               {acceptedRequests}
             </h2>
           </div>
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
-            <p className="text-gray-500 text-sm mb-2">
-              Cancelled Requests
-            </p>
+            <p className="text-gray-500 text-sm mb-2">Cancelled Requests</p>
             <h2 className="text-3xl font-bold text-gray-600">
               {cancelledRequests}
             </h2>
@@ -205,8 +345,27 @@ function MyRideRequests() {
           </button>
         </div>
 
-        {/* Requests List */}
-        {requests.length === 0 ? (
+        {/* Loading, Error and Requests */}
+        {loading ? (
+          <div className="bg-white p-12 rounded-xl shadow-sm text-center">
+            <p className="text-gray-500">
+              Loading your ride requests...
+            </p>
+          </div>
+
+        ) : error ? (
+          <div className="bg-white p-12 rounded-xl shadow-sm text-center">
+            <p className="text-red-600 mb-5">{error}</p>
+
+            <button
+              onClick={fetchRequests}
+              className="bg-[#00a651] text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-700 transition"
+            >
+              Try Again
+            </button>
+          </div>
+
+        ) : requests.length === 0 ? (
           <div className="bg-white p-12 rounded-xl shadow-sm text-center">
             <h3 className="text-xl font-semibold mb-2">
               No ride requests yet
@@ -223,131 +382,116 @@ function MyRideRequests() {
               Find Available Rides
             </button>
           </div>
+
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-            {requests.map((request) => (
-              <div
-                key={request.id}
-                className="bg-white p-6 rounded-xl shadow-sm hover:shadow-md transition"
-              >
+            {requests.map((request) => {
+              const ride = request.ride;
+              const host = ride?.publisher;
 
-                {/* Driver and Status */}
-                <div className="flex justify-between items-start gap-3 mb-5">
+              return (
+                <div
+                  key={request._id}
+                  className="bg-white p-6 rounded-xl shadow-sm hover:shadow-md transition"
+                >
 
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">
-                      RIDE HOST
-                    </p>
-
-                    <h3 className="text-lg font-bold">
-                      {request.driver}
-                    </h3>
-                  </div>
-
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${getStatusStyle(
-                      request.status
-                    )}`}
-                  >
-                    {request.status}
-                  </span>
-
-                </div>
-
-                {/* Route */}
-                <div className="bg-[#f4faf6] p-4 rounded-lg mb-5">
-
-                  <div className="flex justify-between items-center gap-3">
-
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-500 mb-1">
-                        FROM
-                      </p>
-
-                      <h4 className="font-semibold break-words">
-                        {request.source}
-                      </h4>
-                    </div>
-
-                    <span className="text-xl text-green-600">
-                      →
-                    </span>
-
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-500 mb-1">
-                        TO
-                      </p>
-
-                      <h4 className="font-semibold break-words">
-                        {request.destination}
-                      </h4>
-                    </div>
-
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 mt-4">
-
+                  {/* Host and Status */}
+                  <div className="flex justify-between items-start gap-3 mb-5">
                     <div>
-                      <p className="text-xs text-gray-500">
-                        Travel Date
+                      <p className="text-xs text-gray-500 mb-1">
+                        RIDE HOST
                       </p>
 
-                      <p className="font-semibold text-sm mt-1">
-                        {request.date}
-                      </p>
+                      <h3 className="text-lg font-bold">
+                        {host?.fullName || "Host information unavailable"}
+                      </h3>
                     </div>
 
-                    <div>
-                      <p className="text-xs text-gray-500">
-                        Departure Time
-                      </p>
-
-                      <p className="font-semibold text-sm mt-1">
-                        {request.time}
-                      </p>
-                    </div>
-
-                  </div>
-
-                </div>
-
-                {/* Vehicle */}
-                <div className="flex justify-between items-center mb-5 text-sm">
-                  <span className="text-gray-500">
-                    Vehicle Type
-                  </span>
-
-                  <span className="font-semibold">
-                    {request.vehicle}
-                  </span>
-                </div>
-
-                {/* Actions */}
-                <div className="flex flex-wrap gap-3">
-
-                  <button
-                    onClick={() =>
-                      navigate(`/ride/${request.rideId}`)
-                    }
-                    className="flex-1 border border-green-600 text-green-700 px-4 py-3 rounded-lg font-semibold hover:bg-green-50 transition"
-                  >
-                    View Ride
-                  </button>
-
-                  {request.status === "Pending" && (
-                    <button
-                      onClick={() => handleCancel(request.id)}
-                      className="flex-1 bg-red-50 text-red-600 px-4 py-3 rounded-lg font-semibold hover:bg-red-100 transition"
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-bold ${getStatusStyle(
+                        request.status
+                      )}`}
                     >
-                      Cancel Request
+                      {request.status}
+                    </span>
+                  </div>
+
+                  {/* Route */}
+                  <div className="bg-[#f4faf6] p-4 rounded-lg mb-5">
+                    <div className="flex justify-between items-center gap-3">
+
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500 mb-1">FROM</p>
+                        <h4 className="font-semibold break-words">
+                          {ride?.source || "Not available"}
+                        </h4>
+                      </div>
+
+                      <span className="text-xl text-green-600">→</span>
+
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500 mb-1">TO</p>
+                        <h4 className="font-semibold break-words">
+                          {ride?.destination || "Not available"}
+                        </h4>
+                      </div>
+
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mt-4">
+                      <div>
+                        <p className="text-xs text-gray-500">Travel Date</p>
+                        <p className="font-semibold text-sm mt-1">
+                          {formatDate(ride?.date)}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-gray-500">Departure Time</p>
+                        <p className="font-semibold text-sm mt-1">
+                          {formatTime(ride?.time)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Vehicle */}
+                  <div className="flex justify-between items-center mb-5 text-sm">
+                    <span className="text-gray-500">Vehicle Type</span>
+                    <span className="font-semibold">
+                      {ride?.vehicle || "Not available"}
+                    </span>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      disabled={!ride?._id}
+                      onClick={() => navigate(`/ride/${ride._id}`)}
+                      className="flex-1 border border-green-600 text-green-700 px-4 py-3 rounded-lg font-semibold hover:bg-green-50 transition disabled:opacity-50"
+                    >
+                      View Ride
                     </button>
-                  )}
+
+                    {(request.status === "PENDING" ||
+                      (request.status === "ACCEPTED" &&
+                        ride?.status === "ACTIVE")) && (
+                      <button
+                        disabled={cancellingId === request._id}
+                        onClick={() => handleCancel(request._id)}
+                        className="flex-1 bg-red-50 text-red-600 px-4 py-3 rounded-lg font-semibold hover:bg-red-100 transition disabled:opacity-50"
+                      >
+                        {cancellingId === request._id
+                          ? "Cancelling..."
+                          : "Cancel Request"}
+                      </button>
+                    )}
+                  </div>
 
                 </div>
-
-              </div>
-            ))}
+              );
+            })}
 
           </div>
         )}

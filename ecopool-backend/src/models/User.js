@@ -64,6 +64,24 @@ const userSchema = new mongoose.Schema(
         profilePhoto: {
             type: String,
             default: null
+        },
+
+        profilePhotoPublicId: {
+            type: String,
+            default: null,
+            select: false
+        },
+
+        resetPasswordToken: {
+            type: String,
+            default: null,
+            select: false
+        },
+
+        resetPasswordExpires: {
+            type: Date,
+            default: null,
+            select: false
         }
     },
     {

@@ -4,6 +4,22 @@ import Ride from "../models/Ride.js";
 import RideRequest from "../models/RideRequest.js";
 import Notification from "../models/Notification.js";
 
+const hasRideDeparted = (ride) => {
+    if (!ride?.date || !ride?.time) return true;
+
+    const departure = new Date(ride.date);
+    const [hours, minutes] = String(ride.time).split(":");
+
+    departure.setHours(
+        Number(hours),
+        Number(minutes),
+        0,
+        0
+    );
+
+    return Number.isNaN(departure.getTime()) || departure <= new Date();
+};
+
 // ==========================================
 // PASSENGER: SEND REQUEST TO JOIN A RIDE
 // ==========================================
@@ -44,6 +60,13 @@ export const createRideRequest = async (req, res, next) => {
             return res.status(400).json({
                 success: false,
                 message: "This ride is no longer active."
+            });
+        }
+
+        if (hasRideDeparted(ride)) {
+            return res.status(400).json({
+                success: false,
+                message: "This ride has already departed and can no longer receive requests."
             });
         }
 
@@ -249,6 +272,14 @@ export const respondToRideRequest = async (req, res, next) => {
             // 6. Accept or reject
             if (action === "ACCEPT") {
 
+                if (hasRideDeparted(ride)) {
+                    const error = new Error(
+                        "Cannot accept requests for a ride that has already departed."
+                    );
+                    error.statusCode = 400;
+                    throw error;
+                }
+
                 // Only decrement if the ride is active and has seats
                 const updatedRide = await Ride.findOneAndUpdate(
                     {
@@ -328,6 +359,132 @@ export const respondToRideRequest = async (req, res, next) => {
 
         next(error);
 
+    } finally {
+        await session.endSession();
+    }
+};
+// ==========================================
+// PASSENGER: CANCEL MY RIDE REQUEST
+// ==========================================
+
+export const cancelRideRequest = async (req, res, next) => {
+    const session = await mongoose.startSession();
+
+    try {
+        const userId = req.user.userId;
+        const { requestId } = req.params;
+
+        // 1. Validate request ID
+        if (!mongoose.Types.ObjectId.isValid(requestId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid request ID."
+            });
+        }
+
+        let updatedRequest;
+
+        await session.withTransaction(async () => {
+            // 2. Find the passenger's request
+            const request = await RideRequest.findOne({
+                _id: requestId,
+                passenger: userId
+            }).session(session);
+
+            if (!request) {
+                const error = new Error("Ride request not found.");
+                error.statusCode = 404;
+                throw error;
+            }
+
+            // 3. Only pending or accepted requests can be cancelled
+            if (!["PENDING", "ACCEPTED"].includes(request.status)) {
+                const error = new Error(
+                    "Only pending or accepted requests can be cancelled."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
+
+            const wasAccepted = request.status === "ACCEPTED";
+            const ride = await Ride.findById(request.ride).session(session);
+
+            // 4. Release a seat if an accepted request is cancelled
+            if (wasAccepted) {
+                if (!ride || ride.status !== "ACTIVE") {
+                    const error = new Error(
+                        "Cannot cancel an accepted request for an inactive ride."
+                    );
+                    error.statusCode = 400;
+                    throw error;
+                }
+
+                if (hasRideDeparted(ride)) {
+                    const error = new Error(
+                        "Cannot cancel an accepted request after the ride has departed."
+                    );
+                    error.statusCode = 400;
+                    throw error;
+                }
+
+                await Ride.findOneAndUpdate(
+                    {
+                        _id: ride._id,
+                        status: "ACTIVE",
+                        $expr: { $lt: ["$availableSeats", "$totalSeats"] }
+                    },
+                    {
+                        $inc: { availableSeats: 1 }
+                    },
+                    {
+                        new: true,
+                        session
+                    }
+                );
+            }
+
+            // 5. Update request status
+            request.status = "CANCELLED";
+            request.respondedAt = new Date();
+
+            await request.save({ session });
+
+            // 6. Notify the ride host
+            if (ride) {
+                await Notification.create(
+                    [{
+                        recipient: ride.publisher,
+                        sender: userId,
+                        title: "Ride Request Cancelled",
+                        message: wasAccepted
+                            ? "A passenger has cancelled their accepted seat for your ride."
+                            : "A passenger has cancelled their request to join a ride.",
+                        type: "REQUEST_CANCELLED",
+                        ride: ride._id,
+                        rideRequest: request._id
+                    }],
+                    { session }
+                );
+            }
+
+            updatedRequest = request;
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Ride request cancelled successfully.",
+            request: updatedRequest
+        });
+
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        next(error);
     } finally {
         await session.endSession();
     }

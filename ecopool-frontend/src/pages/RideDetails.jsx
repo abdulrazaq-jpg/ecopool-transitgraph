@@ -1,12 +1,15 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
 
 const RideDetails = () => {
     const { id } = useParams();
+    const navigate = useNavigate();
+    const { user, logout } = useAuth();
 
     const [ride, setRide] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -41,6 +44,12 @@ const RideDetails = () => {
             setRide(response.data.ride);
 
         } catch (error) {
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
             setError(
                 error.response?.data?.message ||
                 "Unable to load ride details. Please try again."
@@ -85,6 +94,12 @@ const RideDetails = () => {
                 "SERVER RESPONSE:",
                 error.response?.data
             );
+
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
 
             setRequestError(
                 error.response?.data?.message ||
@@ -169,6 +184,20 @@ const RideDetails = () => {
     }
 
     const hostName = ride.publisher?.fullName || "EcoPool Member";
+
+    const isOwnRide = Boolean(
+        user?.id &&
+        ride.publisher?._id &&
+        user.id.toString() === ride.publisher._id.toString()
+    );
+
+    const isRideExpired = (() => {
+        if (!ride.date || !ride.time) return false;
+        const departure = new Date(ride.date);
+        const [hours, minutes] = String(ride.time).split(":");
+        departure.setHours(Number(hours), Number(minutes), 0, 0);
+        return departure <= new Date();
+    })();
 
     // ==========================================
     // MAIN RIDE DETAILS PAGE
@@ -417,6 +446,8 @@ const RideDetails = () => {
                                 onClick={handleRequestJoin}
                                 disabled={
                                     requestLoading ||
+                                    isOwnRide ||
+                                    isRideExpired ||
                                     ride.availableSeats <= 0 ||
                                     ride.status !== "ACTIVE"
                                 }
@@ -424,11 +455,15 @@ const RideDetails = () => {
                             >
                                 {requestLoading
                                     ? "Sending Request..."
-                                    : ride.availableSeats <= 0
-                                        ? "No Seats Available"
-                                        : ride.status !== "ACTIVE"
-                                            ? "Ride Unavailable"
-                                            : "Request to Join"}
+                                    : isOwnRide
+                                        ? "Your Published Ride"
+                                        : isRideExpired
+                                            ? "Ride Expired"
+                                            : ride.availableSeats <= 0
+                                                ? "No Seats Available"
+                                                : ride.status !== "ACTIVE"
+                                                    ? "Ride Unavailable"
+                                                    : "Request to Join"}
                             </button>
 
                         </>

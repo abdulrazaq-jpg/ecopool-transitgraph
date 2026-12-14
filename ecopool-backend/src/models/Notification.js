@@ -35,9 +35,11 @@ const notificationSchema = new mongoose.Schema(
         type: {
             type: String,
             enum: [
-                "RIDE_REQUEST",
-                "REQUEST_ACCEPTED",
-                "REQUEST_REJECTED"
+            "RIDE_REQUEST",
+            "REQUEST_ACCEPTED",
+            "REQUEST_REJECTED",
+            "RIDE_CANCELLED",
+            "REQUEST_CANCELLED"
             ],
             required: true
         },

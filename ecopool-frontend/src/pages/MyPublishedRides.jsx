@@ -1,16 +1,25 @@
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
 
 function MyPublishedRides() {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
+
+  // Redirect to the correct dashboard based on account type
+  const dashboardPath =
+    user?.accountType === "Faculty"
+      ? "/faculty-dashboard"
+      : "/student-dashboard";
 
   const [rides, setRides] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [cancellingRideId, setCancellingRideId] = useState(null);
 
   const getToken = () => {
     return (
@@ -27,6 +36,11 @@ function MyPublishedRides() {
 
       const token = getToken();
 
+      if (!token) {
+        navigate("/login");
+        return;
+      }
+
       const response = await axios.get(
         `${API_URL}/api/rides/my-published`,
         {
@@ -37,10 +51,12 @@ function MyPublishedRides() {
       );
 
       setRides(response.data.rides || []);
+
     } catch (err) {
       console.error("Error fetching published rides:", err);
 
       if (err.response?.status === 401) {
+        logout();
         navigate("/login");
         return;
       }
@@ -49,6 +65,7 @@ function MyPublishedRides() {
         err.response?.data?.message ||
         "Unable to load your published rides."
       );
+
     } finally {
       setLoading(false);
     }
@@ -61,7 +78,7 @@ function MyPublishedRides() {
   // CANCEL RIDE
   const handleCancel = async (id) => {
     const confirmed = window.confirm(
-      "Are you sure you want to cancel this ride?"
+      "Are you sure you want to cancel this ride? Accepted and pending requests will also be cancelled."
     );
 
     if (!confirmed) return;
@@ -69,7 +86,9 @@ function MyPublishedRides() {
     try {
       const token = getToken();
 
-      await axios.patch(
+      setCancellingRideId(id);
+
+      const response = await axios.patch(
         `${API_URL}/api/rides/${id}/cancel`,
         {},
         {
@@ -79,16 +98,28 @@ function MyPublishedRides() {
         }
       );
 
-      alert("Ride cancelled successfully!");
+      alert(
+        response.data.message || "Ride cancelled successfully!"
+      );
 
-      fetchRides();
+      await fetchRides();
+
     } catch (err) {
       console.error("Error cancelling ride:", err);
+
+      if (err.response?.status === 401) {
+        logout();
+        navigate("/login");
+        return;
+      }
 
       alert(
         err.response?.data?.message ||
         "Unable to cancel this ride."
       );
+
+    } finally {
+      setCancellingRideId(null);
     }
   };
 
@@ -102,10 +133,23 @@ function MyPublishedRides() {
     });
   };
 
+  // FILTER ACTIVE RIDES
   const activeRides = rides.filter(
     (ride) => ride.status === "ACTIVE"
   );
 
+  // TOTAL REQUEST COUNTS
+  const totalRequests = rides.reduce(
+    (total, ride) => total + (ride.requestCount || 0),
+    0
+  );
+
+  const totalPendingRequests = rides.reduce(
+    (total, ride) => total + (ride.pendingRequestCount || 0),
+    0
+  );
+
+  // FORMAT DATE
   const formatDate = (date) => {
     if (!date) return "N/A";
 
@@ -116,6 +160,7 @@ function MyPublishedRides() {
     });
   };
 
+  // FORMAT TIME
   const formatTime = (time) => {
     if (!time) return "N/A";
 
@@ -144,7 +189,7 @@ function MyPublishedRides() {
 
         <div className="flex flex-wrap items-center gap-6">
           <Link
-            to="/dashboard"
+            to={dashboardPath}
             className="font-semibold text-gray-800 hover:text-green-600 transition"
           >
             Dashboard
@@ -195,6 +240,7 @@ function MyPublishedRides() {
         {error && (
           <div className="bg-red-100 text-red-700 p-4 rounded-lg mb-6">
             {error}
+
             <button
               onClick={fetchRides}
               className="ml-3 underline font-bold"
@@ -211,6 +257,7 @@ function MyPublishedRides() {
             <h2 className="text-3xl font-bold text-[#00a651]">
               {rides.length}
             </h2>
+
             <p className="text-gray-500 mt-2">
               Total Published Rides
             </p>
@@ -220,6 +267,7 @@ function MyPublishedRides() {
             <h2 className="text-3xl font-bold text-[#00a651]">
               {activeRides.length}
             </h2>
+
             <p className="text-gray-500 mt-2">
               Active Rides
             </p>
@@ -227,10 +275,15 @@ function MyPublishedRides() {
 
           <div className="bg-white p-6 rounded-xl shadow-sm">
             <h2 className="text-3xl font-bold text-[#00a651]">
-              —
+              {totalRequests}
             </h2>
+
             <p className="text-gray-500 mt-2">
-              Received Requests
+              Total Received Requests
+            </p>
+
+            <p className="text-sm text-yellow-600 mt-1">
+              {totalPendingRequests} Pending
             </p>
           </div>
 
@@ -278,11 +331,12 @@ function MyPublishedRides() {
                   </span>
 
                   <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${
-                      ride.status === "ACTIVE"
+                    className={`px-3 py-1 rounded-full text-xs font-bold ${ride.status === "ACTIVE"
                         ? "bg-green-100 text-green-700"
-                        : "bg-red-100 text-red-700"
-                    }`}
+                        : ride.status === "CANCELLED"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
                   >
                     {ride.status}
                   </span>
@@ -296,6 +350,7 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       FROM
                     </p>
+
                     <h3 className="font-semibold text-lg break-words">
                       {ride.source}
                     </h3>
@@ -309,6 +364,7 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       TO
                     </p>
+
                     <h3 className="font-semibold text-lg break-words">
                       {ride.destination}
                     </h3>
@@ -323,20 +379,27 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       Travel Date
                     </p>
-                    <strong>{formatDate(ride.date)}</strong>
+
+                    <strong>
+                      {formatDate(ride.date)}
+                    </strong>
                   </div>
 
                   <div>
                     <p className="text-xs text-gray-500 mb-1">
                       Departure
                     </p>
-                    <strong>{formatTime(ride.time)}</strong>
+
+                    <strong>
+                      {formatTime(ride.time)}
+                    </strong>
                   </div>
 
                   <div>
                     <p className="text-xs text-gray-500 mb-1">
                       Available Seats
                     </p>
+
                     <strong>
                       {ride.availableSeats}/{ride.totalSeats}
                     </strong>
@@ -346,6 +409,7 @@ function MyPublishedRides() {
                     <p className="text-xs text-gray-500 mb-1">
                       Fuel Cost
                     </p>
+
                     <strong>
                       ₹{ride.fuelCostEstimate ?? 0}
                     </strong>
@@ -354,11 +418,32 @@ function MyPublishedRides() {
                 </div>
 
                 {/* Request Information */}
-                <div className="flex flex-wrap justify-between items-center gap-3 border-t border-gray-100 pt-4 text-sm text-gray-600">
+                <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-4">
 
-                  <span>
-                    Manage passenger requests
-                  </span>
+                  <div className="bg-[#f4faf6] p-3 rounded-lg">
+                    <p className="text-xs text-gray-500 mb-1">
+                      Total Requests
+                    </p>
+
+                    <p className="text-xl font-bold text-[#00a651]">
+                      {ride.requestCount ?? 0}
+                    </p>
+                  </div>
+
+                  <div className="bg-yellow-50 p-3 rounded-lg">
+                    <p className="text-xs text-gray-500 mb-1">
+                      Pending Requests
+                    </p>
+
+                    <p className="text-xl font-bold text-yellow-600">
+                      {ride.pendingRequestCount ?? 0}
+                    </p>
+                  </div>
+
+                </div>
+
+                {/* View Ride */}
+                <div className="flex justify-end mt-4">
 
                   <button
                     onClick={() =>
@@ -366,7 +451,7 @@ function MyPublishedRides() {
                     }
                     className="text-[#00a651] font-bold hover:text-green-700 transition"
                   >
-                    View Ride
+                    View Ride →
                   </button>
 
                 </div>
@@ -384,15 +469,24 @@ function MyPublishedRides() {
 
                   <button
                     onClick={() => handleCancel(ride._id)}
-                    disabled={ride.status !== "ACTIVE"}
+                    disabled={
+                      ride.status !== "ACTIVE" ||
+                      cancellingRideId === ride._id
+                    }
                     className="flex-1 min-w-[100px] bg-red-100 text-red-700 px-3 py-2.5 rounded-lg font-semibold hover:bg-red-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Cancel Ride
+                    {cancellingRideId === ride._id
+                      ? "Cancelling..."
+                      : "Cancel Ride"}
                   </button>
 
                   <button
                     onClick={() =>
-                      navigate("/ride-requests")
+                      navigate("/ride-requests", {
+                        state: {
+                          rideId: ride._id,
+                        },
+                      })
                     }
                     className="flex-1 min-w-[130px] bg-[#00a651] text-white px-3 py-2.5 rounded-lg font-semibold hover:bg-green-700 transition"
                   >

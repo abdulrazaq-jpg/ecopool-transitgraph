@@ -9,7 +9,7 @@ export default function Profile() {
     const fileInputRef = useRef(null);
     const licenseInputRef = useRef(null);
 
-    const { user, logout } = useAuth();
+    const { user, logout, updateUser } = useAuth();
     const navigate = useNavigate();
 
     // ==========================================
@@ -26,8 +26,25 @@ export default function Profile() {
         profilePhoto: user?.profilePhoto || null,
     });
 
+    const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+    const [photoPreviewUrl, setPhotoPreviewUrl] = useState(null);
     const [isEditing, setIsEditing] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
     const [message, setMessage] = useState("");
+    const [profileError, setProfileError] = useState("");
+
+    // ==========================================
+    // PASSWORD MANAGEMENT STATE
+    // ==========================================
+
+    const [passwordForm, setPasswordForm] = useState({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+    });
+    const [changingPassword, setChangingPassword] = useState(false);
+    const [passwordMessage, setPasswordMessage] = useState("");
+    const [passwordError, setPasswordError] = useState("");
 
     // ==========================================
     // DRIVING LICENSE STATE
@@ -108,6 +125,15 @@ export default function Profile() {
         fetchLicense();
     }, []);
 
+    // Cleanup photo preview URL
+    useEffect(() => {
+        return () => {
+            if (photoPreviewUrl) {
+                URL.revokeObjectURL(photoPreviewUrl);
+            }
+        };
+    }, [photoPreviewUrl]);
+
     // ==========================================
     // CLEANUP LICENSE PREVIEW URL
     // ==========================================
@@ -142,52 +168,162 @@ export default function Profile() {
 
         if (!file) return;
 
-        if (!file.type.startsWith("image/")) {
-            setMessage("Please select a valid image.");
+        const allowedTypes = ["image/jpeg", "image/png"];
+
+        if (!allowedTypes.includes(file.type)) {
+            setProfileError("Please select a valid JPG, JPEG or PNG image.");
+            e.target.value = "";
             return;
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            setMessage("Image size should not exceed 5 MB.");
+            setProfileError("Image size should not exceed 5 MB.");
+            e.target.value = "";
             return;
+        }
+
+        if (photoPreviewUrl) {
+            URL.revokeObjectURL(photoPreviewUrl);
         }
 
         const imageUrl = URL.createObjectURL(file);
 
+        setProfilePhotoFile(file);
+        setPhotoPreviewUrl(imageUrl);
         setProfile((prev) => ({
-            ...prev,
+            ...(isEditing
+                ? prev
+                : {
+                    fullName: user?.fullName || "",
+                    email: user?.email || "",
+                    institutionalId: user?.institutionalId || "",
+                    accountType: user?.accountType || "Student",
+                    phone: user?.contactNumber || "",
+                    department: user?.department || "",
+                    profilePhoto: user?.profilePhoto || null,
+                }),
             profilePhoto: imageUrl,
         }));
 
+        if (!isEditing) {
+            setIsEditing(true);
+        }
+
         setMessage("");
+        setProfileError("");
     };
 
     // ==========================================
     // PROFILE FORM SUBMISSION
     // ==========================================
 
-    const handleSave = (e) => {
+    const handleSave = async (e) => {
         e.preventDefault();
+        setMessage("");
+        setProfileError("");
 
-        if (!profile.fullName.trim()) {
-            setMessage("Full name cannot be empty.");
+        const trimmedName = profile.fullName.trim();
+        const trimmedPhone = profile.phone.trim();
+        const trimmedDepartment = profile.department.trim();
+
+        if (!trimmedName || trimmedName.length < 2) {
+            setProfileError("Full name must contain at least 2 characters.");
             return;
         }
 
-        if (
-            profile.phone &&
-            !/^[0-9]{10}$/.test(profile.phone)
-        ) {
-            setMessage("Please enter a valid 10-digit phone number.");
+        if (!/^[6-9]\d{9}$/.test(trimmedPhone)) {
+            setProfileError("Please enter a valid 10-digit Indian mobile number.");
             return;
         }
 
-        // Backend profile update API is not connected yet.
-        setIsEditing(false);
+        const token = getToken();
 
-        setMessage(
-            "Profile changes are currently local only. Backend saving is not connected yet."
-        );
+        if (!token) {
+            setProfileError("Your session has expired. Please log in again.");
+            navigate("/login");
+            return;
+        }
+
+        try {
+            setSavingProfile(true);
+
+            let requestPayload;
+
+            if (profilePhotoFile) {
+                const formData = new FormData();
+                formData.append("fullName", trimmedName);
+                formData.append("contactNumber", trimmedPhone);
+                formData.append("department", trimmedDepartment);
+                formData.append("profilePhoto", profilePhotoFile);
+                requestPayload = formData;
+            } else {
+                requestPayload = {
+                    fullName: trimmedName,
+                    contactNumber: trimmedPhone,
+                    department: trimmedDepartment,
+                };
+            }
+
+            const response = await axios.put(
+                `${API_URL}/api/auth/profile`,
+                requestPayload,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if (response.data.success) {
+                const updatedUser = response.data.user;
+                updateUser(updatedUser);
+
+                setProfile({
+                    fullName: updatedUser.fullName || "",
+                    email: updatedUser.email || "",
+                    institutionalId: updatedUser.institutionalId || "",
+                    accountType: updatedUser.accountType || "Student",
+                    phone: updatedUser.contactNumber || "",
+                    department: updatedUser.department || "",
+                    profilePhoto: updatedUser.profilePhoto || null,
+                });
+
+                setProfilePhotoFile(null);
+                if (photoPreviewUrl) {
+                    URL.revokeObjectURL(photoPreviewUrl);
+                    setPhotoPreviewUrl(null);
+                }
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = "";
+                }
+
+                setIsEditing(false);
+                setMessage(
+                    response.data.message || "Profile updated successfully!"
+                );
+            }
+        } catch (err) {
+            const responseData = err.response?.data;
+
+            if (err.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
+            if (responseData?.errors?.length) {
+                setProfileError(
+                    responseData.errors.map((item) => item.msg).join(" ")
+                );
+            } else {
+                setProfileError(
+                    responseData?.message ||
+                    "Failed to update profile. Please try again."
+                );
+            }
+        } finally {
+            setSavingProfile(false);
+        }
     };
 
     // ==========================================
@@ -195,6 +331,15 @@ export default function Profile() {
     // ==========================================
 
     const handleCancel = () => {
+        if (photoPreviewUrl) {
+            URL.revokeObjectURL(photoPreviewUrl);
+            setPhotoPreviewUrl(null);
+        }
+        setProfilePhotoFile(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+
         setProfile({
             fullName: user?.fullName || "",
             email: user?.email || "",
@@ -207,6 +352,108 @@ export default function Profile() {
 
         setIsEditing(false);
         setMessage("");
+        setProfileError("");
+    };
+
+    // ==========================================
+    // CHANGE PASSWORD
+    // ==========================================
+
+    const handlePasswordChange = (e) => {
+        const { name, value } = e.target;
+
+        setPasswordForm((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+        setPasswordMessage("");
+        setPasswordError("");
+    };
+
+    const handleChangePasswordSubmit = async (e) => {
+        e.preventDefault();
+        setPasswordMessage("");
+        setPasswordError("");
+
+        const { currentPassword, newPassword, confirmPassword } = passwordForm;
+
+        if (!currentPassword || !newPassword || !confirmPassword) {
+            setPasswordError("Please fill in all password fields.");
+            return;
+        }
+
+        if (newPassword.length < 8) {
+            setPasswordError("New password must contain at least 8 characters.");
+            return;
+        }
+
+        if (newPassword !== confirmPassword) {
+            setPasswordError("New passwords do not match.");
+            return;
+        }
+
+        if (currentPassword === newPassword) {
+            setPasswordError("New password must be different from your current password.");
+            return;
+        }
+
+        const token = getToken();
+
+        if (!token) {
+            setPasswordError("Your session has expired. Please log in again.");
+            navigate("/login");
+            return;
+        }
+
+        try {
+            setChangingPassword(true);
+
+            const response = await axios.put(
+                `${API_URL}/api/auth/change-password`,
+                {
+                    currentPassword,
+                    newPassword,
+                    confirmPassword,
+                },
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if (response.data.success) {
+                setPasswordMessage(
+                    response.data.message || "Password changed successfully!"
+                );
+                setPasswordForm({
+                    currentPassword: "",
+                    newPassword: "",
+                    confirmPassword: "",
+                });
+            }
+        } catch (err) {
+            const responseData = err.response?.data;
+
+            if (err.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
+            if (responseData?.errors?.length) {
+                setPasswordError(
+                    responseData.errors.map((item) => item.msg).join(" ")
+                );
+            } else {
+                setPasswordError(
+                    responseData?.message ||
+                    "Failed to change password. Please try again."
+                );
+            }
+        } finally {
+            setChangingPassword(false);
+        }
     };
 
     // ==========================================
@@ -318,12 +565,24 @@ export default function Profile() {
         navigate("/login");
     };
 
+    const displayedProfile = isEditing
+        ? profile
+        : {
+            fullName: user?.fullName || profile.fullName || "",
+            email: user?.email || profile.email || "",
+            institutionalId: user?.institutionalId || profile.institutionalId || "",
+            accountType: user?.accountType || profile.accountType || "Student",
+            phone: user?.contactNumber || profile.phone || "",
+            department: user?.department || profile.department || "",
+            profilePhoto: user?.profilePhoto || profile.profilePhoto || null,
+        };
+
     // ==========================================
     // PROFILE INITIALS
     // ==========================================
 
-    const initials = profile.fullName
-        ? profile.fullName.charAt(0).toUpperCase()
+    const initials = displayedProfile.fullName
+        ? displayedProfile.fullName.charAt(0).toUpperCase()
         : "U";
 
     // ==========================================
@@ -416,10 +675,10 @@ export default function Profile() {
 
                                 <div className="w-28 h-28 rounded-full bg-green-600 border-4 border-white shadow-md flex items-center justify-center overflow-hidden">
 
-                                    {profile.profilePhoto ? (
+                                    {displayedProfile.profilePhoto ? (
 
                                         <img
-                                            src={profile.profilePhoto}
+                                            src={displayedProfile.profilePhoto}
                                             alt="Profile"
                                             className="w-full h-full object-cover"
                                         />
@@ -472,15 +731,15 @@ export default function Profile() {
                             <div className="text-center sm:text-left">
 
                                 <h2 className="text-2xl font-bold text-gray-900">
-                                    {profile.fullName || "Your Name"}
+                                    {displayedProfile.fullName || "Your Name"}
                                 </h2>
 
                                 <p className="text-gray-600 mt-1">
-                                    {profile.email || "Your email address"}
+                                    {displayedProfile.email || "Your email address"}
                                 </p>
 
                                 <span className="inline-block mt-3 px-4 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-full">
-                                    {profile.accountType}
+                                    {displayedProfile.accountType}
                                 </span>
 
                                 <p className="text-xs text-gray-500 mt-2">
@@ -516,8 +775,18 @@ export default function Profile() {
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        setProfile({
+                                            fullName: user?.fullName || "",
+                                            email: user?.email || "",
+                                            institutionalId: user?.institutionalId || "",
+                                            accountType: user?.accountType || "Student",
+                                            phone: user?.contactNumber || "",
+                                            department: user?.department || "",
+                                            profilePhoto: user?.profilePhoto || null,
+                                        });
                                         setIsEditing(true);
                                         setMessage("");
+                                        setProfileError("");
                                     }}
                                     className="px-5 py-2.5 bg-green-700 text-white rounded-xl font-semibold hover:bg-green-800 transition"
                                 >
@@ -540,7 +809,7 @@ export default function Profile() {
                                 <input
                                     type="text"
                                     name="fullName"
-                                    value={profile.fullName}
+                                    value={displayedProfile.fullName}
                                     onChange={handleChange}
                                     disabled={!isEditing}
                                     placeholder="Enter your full name"
@@ -559,7 +828,7 @@ export default function Profile() {
                                 <input
                                     type="email"
                                     name="email"
-                                    value={profile.email}
+                                    value={displayedProfile.email}
                                     disabled
                                     placeholder="Your registered email"
                                     className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-500 cursor-not-allowed"
@@ -577,7 +846,7 @@ export default function Profile() {
                                 <input
                                     type="tel"
                                     name="phone"
-                                    value={profile.phone}
+                                    value={displayedProfile.phone}
                                     onChange={handleChange}
                                     disabled={!isEditing}
                                     placeholder="Enter your phone number"
@@ -597,7 +866,7 @@ export default function Profile() {
                                 <input
                                     type="text"
                                     name="department"
-                                    value={profile.department}
+                                    value={displayedProfile.department}
                                     onChange={handleChange}
                                     disabled={!isEditing}
                                     placeholder="Enter your department"
@@ -634,7 +903,7 @@ export default function Profile() {
 
                                 <input
                                     type="text"
-                                    value={profile.institutionalId}
+                                    value={displayedProfile.institutionalId}
                                     disabled
                                     placeholder="Your institutional ID"
                                     className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-500 cursor-not-allowed"
@@ -655,7 +924,7 @@ export default function Profile() {
 
                                 <input
                                     type="text"
-                                    value={profile.accountType}
+                                    value={displayedProfile.accountType}
                                     disabled
                                     className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-gray-50 text-gray-500 cursor-not-allowed"
                                 />
@@ -677,6 +946,14 @@ export default function Profile() {
 
                         )}
 
+                        {profileError && (
+
+                            <div className="mt-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                                {profileError}
+                            </div>
+
+                        )}
+
                         {/* ACTION BUTTONS */}
                         {isEditing && (
 
@@ -685,21 +962,122 @@ export default function Profile() {
                                 <button
                                     type="button"
                                     onClick={handleCancel}
-                                    className="px-6 py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition"
+                                    disabled={savingProfile}
+                                    className="px-6 py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition disabled:opacity-50"
                                 >
                                     Cancel
                                 </button>
 
                                 <button
                                     type="submit"
-                                    className="px-6 py-3 rounded-xl bg-green-700 text-white font-semibold hover:bg-green-800 transition"
+                                    disabled={savingProfile}
+                                    className="px-6 py-3 rounded-xl bg-green-700 text-white font-semibold hover:bg-green-800 transition disabled:bg-gray-400"
                                 >
-                                    Save Changes
+                                    {savingProfile ? "Saving..." : "Save Changes"}
                                 </button>
 
                             </div>
 
                         )}
+
+                    </form>
+
+                </div>
+
+                {/* ======================================
+                    CHANGE PASSWORD SECTION
+                ====================================== */}
+
+                <div className="bg-white rounded-3xl shadow-sm border border-green-100 p-6 md:p-10 mt-8">
+
+                    <div className="mb-6">
+
+                        <p className="text-green-700 font-semibold text-sm uppercase tracking-wide">
+                            Security
+                        </p>
+
+                        <h2 className="text-2xl font-bold text-gray-900 mt-2">
+                            Change Password
+                        </h2>
+
+                        <p className="text-sm text-gray-500 mt-2">
+                            Update your account password. Your new password must be at least 8 characters long.
+                        </p>
+
+                    </div>
+
+                    <form onSubmit={handleChangePasswordSubmit} className="space-y-5">
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                    Current Password
+                                </label>
+
+                                <input
+                                    type="password"
+                                    name="currentPassword"
+                                    value={passwordForm.currentPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Enter current password"
+                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                    New Password
+                                </label>
+
+                                <input
+                                    type="password"
+                                    name="newPassword"
+                                    value={passwordForm.newPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="At least 8 characters"
+                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                    Confirm New Password
+                                </label>
+
+                                <input
+                                    type="password"
+                                    name="confirmPassword"
+                                    value={passwordForm.confirmPassword}
+                                    onChange={handlePasswordChange}
+                                    placeholder="Re-enter new password"
+                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                />
+                            </div>
+
+                        </div>
+
+                        {passwordMessage && (
+                            <div className="p-4 rounded-xl bg-green-50 border border-green-200 text-sm text-green-800">
+                                {passwordMessage}
+                            </div>
+                        )}
+
+                        {passwordError && (
+                            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                                {passwordError}
+                            </div>
+                        )}
+
+                        <div>
+                            <button
+                                type="submit"
+                                disabled={changingPassword}
+                                className="w-full sm:w-auto px-7 py-3 rounded-xl bg-green-700 text-white font-semibold hover:bg-green-800 transition disabled:bg-gray-400"
+                            >
+                                {changingPassword ? "Updating Password..." : "Update Password"}
+                            </button>
+                        </div>
 
                     </form>
 

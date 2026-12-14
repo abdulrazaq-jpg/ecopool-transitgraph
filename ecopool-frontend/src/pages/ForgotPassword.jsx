@@ -1,14 +1,18 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import axios from "axios";
+
+const API_URL = "http://localhost:8000";
 
 export default function ForgotPassword() {
     const [email, setEmail] = useState("");
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
     const [submitted, setSubmitted] = useState(false);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         setError("");
@@ -19,13 +23,37 @@ export default function ForgotPassword() {
             return;
         }
 
-        // Backend password recovery API will be connected later.
-        console.log("Password reset requested for:", email);
+        try {
+            setLoading(true);
 
-        setSubmitted(true);
-        setMessage(
-            "If an account exists with this email, password reset instructions will be sent."
-        );
+            const response = await axios.post(
+                `${API_URL}/api/auth/forgot-password`,
+                {
+                    email: email.trim()
+                }
+            );
+
+            setSubmitted(true);
+            setMessage(
+                response.data.message ||
+                "If an account exists with this email, password reset instructions have been sent."
+            );
+        } catch (err) {
+            const responseData = err.response?.data;
+
+            if (responseData?.errors?.length) {
+                setError(
+                    responseData.errors.map((item) => item.msg).join(" ")
+                );
+            } else {
+                setError(
+                    responseData?.message ||
+                    "Unable to process password reset request. Please try again."
+                );
+            }
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -132,9 +160,10 @@ export default function ForgotPassword() {
 
                         <button
                             type="submit"
-                            className="w-full rounded-full bg-[#00a843] py-4 font-bold text-white shadow-md transition hover:bg-[#008f39]"
+                            disabled={loading}
+                            className="w-full rounded-full bg-[#00a843] py-4 font-bold text-white shadow-md transition hover:bg-[#008f39] disabled:opacity-50"
                         >
-                            Send Reset Link
+                            {loading ? "Sending..." : "Send Reset Link"}
                         </button>
                     </form>
                 ) : (

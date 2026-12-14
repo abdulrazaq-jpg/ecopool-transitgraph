@@ -7,6 +7,17 @@ const errorHandler = (err, req, res, next) => {
     let statusCode = err.statusCode || 500;
     let message = err.message || "Internal Server Error";
 
+    // Handle Mongoose validation & cast errors cleanly
+    if (err.name === "CastError") {
+        statusCode = 400;
+        message = "Invalid identifier provided.";
+    } else if (err.name === "ValidationError") {
+        statusCode = 400;
+        message = Object.values(err.errors)
+            .map((item) => item.message)
+            .join(" ");
+    }
+
     // Handle Multer errors
     if (err instanceof multer.MulterError) {
 

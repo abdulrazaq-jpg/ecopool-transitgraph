@@ -3,16 +3,25 @@ import express from "express";
 import {
     registerUser,
     loginUser,
-    getCurrentUser
+    getCurrentUser,
+    updateProfile,
+    changePassword,
+    forgotPassword,
+    resetPassword
 } from "../controllers/authController.js";
 
 import {
     registerValidator,
-    loginValidator
+    loginValidator,
+    updateProfileValidator,
+    changePasswordValidator,
+    forgotPasswordValidator,
+    resetPasswordValidator
 } from "../validators/authValidator.js";
 
 import validate from "../middleware/validationMiddleware.js";
 import authMiddleware from "../middleware/authMiddleware.js";
+import upload from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
 
@@ -32,11 +41,46 @@ router.post(
     loginUser
 );
 
+// Forgot password route
+router.post(
+    "/forgot-password",
+    forgotPasswordValidator,
+    validate,
+    forgotPassword
+);
+
+// Reset password route
+router.post(
+    "/reset-password",
+    resetPasswordValidator,
+    validate,
+    resetPassword
+);
+
 // Get currently authenticated user
 router.get(
     "/me",
     authMiddleware,
     getCurrentUser
+);
+
+// Update authenticated user's profile
+router.put(
+    "/profile",
+    authMiddleware,
+    upload.single("profilePhoto"),
+    updateProfileValidator,
+    validate,
+    updateProfile
+);
+
+// Change authenticated user's password
+router.put(
+    "/change-password",
+    authMiddleware,
+    changePasswordValidator,
+    validate,
+    changePassword
 );
 
 export default router;

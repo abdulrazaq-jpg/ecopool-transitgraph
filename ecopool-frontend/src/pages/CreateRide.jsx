@@ -1,21 +1,35 @@
-import React, { useState } from "react";
+
+import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
 function CreateRide() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, logout } = useAuth();
+
+  const dashboardPath =
+    user?.accountType === "Faculty"
+      ? "/faculty-dashboard"
+      : "/student-dashboard";
 
   const isEditing = location.state?.isEditing || false;
   const existingRide = location.state?.ride;
 
   const API_URL = "http://localhost:8000";
 
-  // Convert date into YYYY-MM-DD format for date input
+  // Convert date into YYYY-MM-DD format
   const formatDate = (date) => {
     if (!date) return "";
 
-    return new Date(date).toLocaleDateString("en-CA");
+    const parsedDate = new Date(date);
+
+    const year = parsedDate.getUTCFullYear();
+    const month = String(parsedDate.getUTCMonth() + 1).padStart(2, "0");
+    const day = String(parsedDate.getUTCDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
   };
 
   const [formData, setFormData] = useState({
@@ -68,21 +82,13 @@ function CreateRide() {
     setError("");
   };
 
-  // Submit ride
+  // Submit ride (Create or Update)
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError("");
 
-    // Editing is not connected to a backend update endpoint yet
-    if (isEditing) {
-      setError(
-        "Ride editing is not available yet. The backend update feature will be implemented separately."
-      );
-      return;
-    }
-
-    // Check source and destination
+    // Validate source and destination
     if (
       formData.source.trim().toLowerCase() ===
       formData.destination.trim().toLowerCase()
@@ -93,12 +99,21 @@ function CreateRide() {
       return;
     }
 
-    // Enforce vehicle-specific passenger capacity
+    // Validate Bike passenger capacity
     if (
       formData.vehicle === "Bike" &&
       Number(formData.totalSeats) > 1
     ) {
       setError("Bike rides can have at most 1 passenger seat.");
+      return;
+    }
+
+    // Validate passenger seats
+    if (
+      Number(formData.totalSeats) < 1 ||
+      Number(formData.totalSeats) > 7
+    ) {
+      setError("Passenger seats must be between 1 and 7.");
       return;
     }
 
@@ -108,6 +123,12 @@ function CreateRide() {
     if (!token) {
       setError("Your session has expired. Please login again.");
       navigate("/login");
+      return;
+    }
+
+    // Ensure ride ID exists while editing
+    if (isEditing && !existingRide?._id) {
+      setError("Ride information is missing. Please open Edit Ride again.");
       return;
     }
 
@@ -127,28 +148,46 @@ function CreateRide() {
     try {
       setIsSubmitting(true);
 
-      // Send request to backend
-      const response = await axios.post(
-        `${API_URL}/api/rides`,
-        rideData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      let response;
+
+      if (isEditing) {
+        // Update existing ride
+        response = await axios.put(
+          `${API_URL}/api/rides/${existingRide._id}`,
+          rideData,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+      } else {
+        // Create new ride
+        response = await axios.post(
+          `${API_URL}/api/rides`,
+          rideData,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+      }
 
       if (response.data.success) {
-        // Redirect after successful publishing
         navigate("/my-published-rides", {
           state: {
-            publishedRide: response.data.ride,
+            [isEditing ? "updatedRide" : "publishedRide"]:
+              response.data.ride,
           },
         });
       }
 
     } catch (err) {
-      console.error("Ride publishing error:", err);
+      console.error(
+        isEditing ? "Ride updating error:" : "Ride publishing error:",
+        err
+      );
 
       const responseData = err.response?.data;
 
@@ -161,12 +200,15 @@ function CreateRide() {
       } else {
         setError(
           responseData?.message ||
-          "Something went wrong while publishing your ride."
+          `Something went wrong while ${
+            isEditing ? "updating" : "publishing"
+          } your ride.`
         );
       }
 
       // Handle authentication errors
       if (err.response?.status === 401) {
+        logout();
         setError("Your session has expired. Please login again.");
         navigate("/login");
       }
@@ -194,7 +236,7 @@ function CreateRide() {
 
         <div className="flex flex-wrap items-center gap-5">
           <Link
-            to="/dashboard"
+            to={dashboardPath}
             className="text-gray-800 font-semibold hover:text-green-600 transition"
           >
             Dashboard
@@ -220,7 +262,7 @@ function CreateRide() {
       <main className="max-w-3xl mx-auto my-10 px-5">
 
         <Link
-          to={isEditing ? "/my-published-rides" : "/dashboard"}
+          to={isEditing ? "/my-published-rides" : dashboardPath}
           className="text-green-600 font-semibold hover:text-green-700 transition"
         >
           {isEditing
@@ -444,7 +486,7 @@ function CreateRide() {
                 navigate(
                   isEditing
                     ? "/my-published-rides"
-                    : "/dashboard"
+                    : dashboardPath
                 )
               }
               disabled={isSubmitting}
@@ -459,7 +501,9 @@ function CreateRide() {
               className="px-6 py-3 bg-[#00a651] text-white rounded-lg font-bold hover:bg-green-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting
-                ? "Publishing..."
+                ? isEditing
+                  ? "Updating..."
+                  : "Publishing..."
                 : isEditing
                   ? "Update Ride"
                   : "Publish Ride"}

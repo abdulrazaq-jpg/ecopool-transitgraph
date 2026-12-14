@@ -2,10 +2,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
 
 const FindRides = () => {
+    const { user } = useAuth();
+
+    // Navigate to the correct dashboard
+    const dashboardPath =
+        user?.accountType === "Faculty"
+            ? "/faculty-dashboard"
+            : "/student-dashboard";
 
     // SEARCH INPUT STATES
     const [source, setSource] = useState("");
@@ -31,7 +39,6 @@ const FindRides = () => {
 
     // FETCH RIDES FROM BACKEND
     const fetchRides = async (filters) => {
-
         const token = getToken();
 
         if (!token) {
@@ -66,7 +73,6 @@ const FindRides = () => {
             setRides(response.data.rides || []);
 
         } catch (error) {
-
             setRides([]);
 
             setError(
@@ -167,7 +173,7 @@ const FindRides = () => {
                 <div className="flex items-center gap-5">
 
                     <Link
-                        to="/dashboard"
+                        to={dashboardPath}
                         className="text-gray-600 hover:text-green-700 font-medium"
                     >
                         Dashboard

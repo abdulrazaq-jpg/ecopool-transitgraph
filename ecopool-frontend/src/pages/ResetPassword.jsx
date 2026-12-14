@@ -1,6 +1,9 @@
 
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import axios from "axios";
+
+const API_URL = "http://localhost:8000";
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
@@ -11,9 +14,11 @@ export default function ResetPassword() {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [error, setError] = useState("");
+    const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
+    const [successMessage, setSuccessMessage] = useState("");
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         setError("");
 
@@ -37,10 +42,39 @@ export default function ResetPassword() {
             return;
         }
 
-        // Backend password reset API will be connected later.
-        console.log("Reset password requested. Token:", token);
+        try {
+            setLoading(true);
 
-        setSuccess(true);
+            const response = await axios.post(
+                `${API_URL}/api/auth/reset-password`,
+                {
+                    token,
+                    password,
+                    confirmPassword
+                }
+            );
+
+            setSuccessMessage(
+                response.data.message ||
+                "Your password has been updated successfully."
+            );
+            setSuccess(true);
+        } catch (err) {
+            const responseData = err.response?.data;
+
+            if (responseData?.errors?.length) {
+                setError(
+                    responseData.errors.map((item) => item.msg).join(" ")
+                );
+            } else {
+                setError(
+                    responseData?.message ||
+                    "Unable to reset password. Please request a new reset link."
+                );
+            }
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -166,9 +200,10 @@ export default function ResetPassword() {
                         {/* Submit */}
                         <button
                             type="submit"
-                            className="w-full rounded-full bg-[#00a843] py-4 font-bold text-white shadow-md transition hover:bg-[#008f39]"
+                            disabled={loading}
+                            className="w-full rounded-full bg-[#00a843] py-4 font-bold text-white shadow-md transition hover:bg-[#008f39] disabled:opacity-50"
                         >
-                            Reset Password
+                            {loading ? "Resetting..." : "Reset Password"}
                         </button>
 
                     </form>
@@ -183,8 +218,7 @@ export default function ResetPassword() {
                         </h2>
 
                         <p className="mt-2 text-sm text-green-700">
-                            Your password passed frontend validation.
-                            Actual password updating will be enabled after backend integration.
+                            {successMessage || "Your password has been updated. You can now log in with your new password."}
                         </p>
 
                         <Link

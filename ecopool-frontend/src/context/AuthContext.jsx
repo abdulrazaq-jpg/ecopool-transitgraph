@@ -2,7 +2,8 @@ import {
     createContext,
     useContext,
     useState,
-    useEffect
+    useEffect,
+    useCallback
 } from "react";
 
 import axios from "axios";
@@ -37,7 +38,7 @@ export const AuthProvider = ({ children }) => {
 
 
     // 2. Logout function
-    const logout = () => {
+    const logout = useCallback(() => {
 
         localStorage.removeItem("token");
         localStorage.removeItem("user");
@@ -46,7 +47,19 @@ export const AuthProvider = ({ children }) => {
         sessionStorage.removeItem("user");
 
         setUser(null);
-    };
+    }, []);
+
+
+    // Update user information in state and storage
+    const updateUser = useCallback((userData) => {
+        setUser(userData);
+
+        if (localStorage.getItem("token")) {
+            localStorage.setItem("user", JSON.stringify(userData));
+        } else if (sessionStorage.getItem("token")) {
+            sessionStorage.setItem("user", JSON.stringify(userData));
+        }
+    }, []);
 
 
     // 3. Verify existing authentication
@@ -91,7 +104,7 @@ export const AuthProvider = ({ children }) => {
                     );
                 }
 
-            } catch (error) {
+            } catch {
 
                 localStorage.removeItem("token");
                 localStorage.removeItem("user");
@@ -112,6 +125,32 @@ export const AuthProvider = ({ children }) => {
 
     }, []);
 
+    // Automatically clear expired/invalid sessions on 401 responses
+    useEffect(() => {
+        const interceptorId = axios.interceptors.response.use(
+            (response) => response,
+            (error) => {
+                const status = error.response?.status;
+                const requestUrl = error.config?.url || "";
+                const isPublicAuthRequest =
+                    requestUrl.includes("/api/auth/login") ||
+                    requestUrl.includes("/api/auth/register") ||
+                    requestUrl.includes("/api/auth/forgot-password") ||
+                    requestUrl.includes("/api/auth/reset-password");
+
+                if (status === 401 && !isPublicAuthRequest) {
+                    logout();
+                }
+
+                return Promise.reject(error);
+            }
+        );
+
+        return () => {
+            axios.interceptors.response.eject(interceptorId);
+        };
+    }, [logout]);
+
 
     // 4. Provide authentication data
     return (
@@ -121,7 +160,8 @@ export const AuthProvider = ({ children }) => {
                 isAuthenticated: Boolean(user),
                 loading,
                 login,
-                logout
+                logout,
+                updateUser
             }}
         >
             {children}

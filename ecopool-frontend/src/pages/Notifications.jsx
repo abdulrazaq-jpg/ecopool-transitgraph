@@ -1,12 +1,19 @@
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
 
 const Notifications = () => {
     const navigate = useNavigate();
+    const { user, logout } = useAuth();
+
+    const dashboardPath =
+        user?.accountType === "Faculty"
+            ? "/faculty-dashboard"
+            : "/student-dashboard";
 
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -46,6 +53,12 @@ const Notifications = () => {
         } catch (error) {
             console.error("FETCH NOTIFICATIONS ERROR:", error);
             console.error("SERVER RESPONSE:", error.response?.data);
+
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
 
             setError(
                 error.response?.data?.message ||
@@ -93,6 +106,17 @@ const Notifications = () => {
         } catch (error) {
             console.error("MARK AS READ ERROR:", error);
 
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
+            if (error.response?.status === 404) {
+                await fetchNotifications();
+                return;
+            }
+
             alert(
                 error.response?.data?.message ||
                 "Unable to mark notification as read."
@@ -128,6 +152,12 @@ const Notifications = () => {
         } catch (error) {
             console.error("MARK ALL AS READ ERROR:", error);
 
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
             alert(
                 error.response?.data?.message ||
                 "Unable to mark all notifications as read."
@@ -160,6 +190,21 @@ const Notifications = () => {
 
         } catch (error) {
             console.error("DELETE NOTIFICATION ERROR:", error);
+
+            if (error.response?.status === 401) {
+                logout();
+                navigate("/login");
+                return;
+            }
+
+            if (error.response?.status === 404) {
+                setNotifications((prev) =>
+                    prev.filter(
+                        (notification) => notification._id !== id
+                    )
+                );
+                return;
+            }
 
             alert(
                 error.response?.data?.message ||
@@ -222,13 +267,34 @@ const Notifications = () => {
         });
     };
 
+    // LOGOUT
+    const handleLogout = () => {
+        logout();
+        navigate("/login");
+    };
+
+    const isCancelledRequestNotification = (notification) => {
+        return (
+            notification.type === "REQUEST_CANCELLED" ||
+            (notification.type === "RIDE_REQUEST" &&
+                notification.title === "Ride Request Cancelled")
+        );
+    };
+
     // STATUS STYLE
-    const getStatusStyle = (type) => {
-        switch (type) {
+    const getStatusStyle = (notification) => {
+        if (isCancelledRequestNotification(notification)) {
+            return "bg-gray-100 text-gray-700";
+        }
+
+        switch (notification.type) {
             case "REQUEST_ACCEPTED":
                 return "bg-green-100 text-green-700";
 
             case "REQUEST_REJECTED":
+                return "bg-red-100 text-red-700";
+
+            case "RIDE_CANCELLED":
                 return "bg-red-100 text-red-700";
 
             case "RIDE_REQUEST":
@@ -236,6 +302,25 @@ const Notifications = () => {
 
             default:
                 return "bg-gray-100 text-gray-700";
+        }
+    };
+
+    const getBadgeLabel = (notification) => {
+        if (isCancelledRequestNotification(notification)) {
+            return "Cancelled";
+        }
+
+        switch (notification.type) {
+            case "RIDE_REQUEST":
+                return "Request";
+            case "REQUEST_ACCEPTED":
+                return "Accepted";
+            case "REQUEST_REJECTED":
+                return "Rejected";
+            case "RIDE_CANCELLED":
+                return "Cancelled";
+            default:
+                return "Update";
         }
     };
 
@@ -262,7 +347,7 @@ const Notifications = () => {
 
                 <div className="flex items-center gap-5">
                     <Link
-                        to="/student-dashboard"
+                        to={dashboardPath}
                         className="text-sm font-semibold text-gray-600 hover:text-green-700"
                     >
                         Dashboard
@@ -275,12 +360,13 @@ const Notifications = () => {
                         My Profile
                     </Link>
 
-                    <Link
-                        to="/login"
-                        className="text-sm font-semibold text-red-500 hover:text-red-700"
+                    <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="text-sm font-semibold text-red-500 hover:text-red-700 cursor-pointer"
                     >
                         Logout
-                    </Link>
+                    </button>
                 </div>
             </nav>
 
@@ -355,6 +441,9 @@ const Notifications = () => {
                                                     ? "✅"
                                                     : notification.type === "REQUEST_REJECTED"
                                                     ? "❌"
+                                                    : notification.type === "RIDE_CANCELLED" ||
+                                                      isCancelledRequestNotification(notification)
+                                                    ? "🚫"
                                                     : "🚗"}
                                             </div>
 
@@ -367,14 +456,10 @@ const Notifications = () => {
 
                                                     <span
                                                         className={`text-xs px-3 py-1 rounded-full font-semibold ${getStatusStyle(
-                                                            notification.type
+                                                            notification
                                                         )}`}
                                                     >
-                                                        {notification.type === "RIDE_REQUEST"
-                                                            ? "Request"
-                                                            : notification.type === "REQUEST_ACCEPTED"
-                                                            ? "Accepted"
-                                                            : "Rejected"}
+                                                        {getBadgeLabel(notification)}
                                                     </span>
 
                                                     {!notification.isRead && (
@@ -396,7 +481,9 @@ const Notifications = () => {
 
                                         <div className="flex sm:flex-col gap-3 sm:items-end">
 
-                                            {notification.type === "RIDE_REQUEST" && (
+                                            {(notification.type === "RIDE_REQUEST" ||
+                                                notification.type === "REQUEST_CANCELLED") &&
+                                                notification.rideRequest && (
                                                 <button
                                                     onClick={() => viewRequest(notification)}
                                                     className="text-sm font-semibold text-blue-700 hover:underline"

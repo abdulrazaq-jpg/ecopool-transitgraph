@@ -1,12 +1,17 @@
 
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, Link } from "react-router-dom";
 import axios from "axios";
 
 const API_URL = "http://localhost:8000";
 
 function RideRequests() {
     const location = useLocation();
+
+    // RIDE ID PASSED FROM MY PUBLISHED RIDES
+    const selectedRideId = location.state?.rideId;
+
+    // REQUEST ID PASSED FROM NOTIFICATION (IF ANY)
     const selectedRequestId = location.state?.requestId;
 
     const [requests, setRequests] = useState([]);
@@ -31,6 +36,12 @@ function RideRequests() {
 
             const token = getToken();
 
+            if (!token) {
+                setError("Please log in to view ride requests.");
+                setRequests([]);
+                return;
+            }
+
             const response = await axios.get(
                 `${API_URL}/api/rides/host/requests`,
                 {
@@ -41,7 +52,22 @@ function RideRequests() {
             );
 
             if (response.data.success) {
-                setRequests(response.data.requests || []);
+                const allRequests = response.data.requests || [];
+
+                // FILTER REQUESTS FOR THE SELECTED RIDE
+                const filteredRequests = selectedRideId
+                    ? allRequests.filter((request) => {
+                        const requestRideId =
+                            request.ride?._id || request.ride;
+
+                        return (
+                            requestRideId?.toString() ===
+                            selectedRideId.toString()
+                        );
+                    })
+                    : allRequests;
+
+                setRequests(filteredRequests);
             }
 
         } catch (error) {
@@ -61,7 +87,7 @@ function RideRequests() {
 
     useEffect(() => {
         fetchRequests();
-    }, []);
+    }, [selectedRideId]);
 
     // ACCEPT OR REJECT REQUEST
     const handleRequestAction = async (requestId, action) => {
@@ -181,17 +207,16 @@ function RideRequests() {
     return (
         <div className="min-h-screen bg-[#f5faf7] text-[#172033] font-sans">
 
-            {/* Main Content */}
             <main className="max-w-6xl mx-auto px-5 py-10">
 
                 {/* Header */}
                 <div className="mb-8">
-                    <a
-                        href="/my-published-rides"
+                    <Link
+                        to="/my-published-rides"
                         className="text-green-600 font-semibold hover:text-green-700"
                     >
                         ← Back to My Published Rides
-                    </a>
+                    </Link>
 
                     <h1 className="text-3xl font-bold mt-6 mb-2">
                         Manage Ride Requests
@@ -264,12 +289,12 @@ function RideRequests() {
 
                     <div className="bg-white p-12 text-center rounded-xl shadow-sm">
                         <h3 className="text-xl font-semibold mb-2">
-                            No requests received yet
+                            No requests received for this ride yet.
                         </h3>
 
                         <p className="text-gray-500">
                             Passenger requests will appear here when someone requests
-                            to join your ride.
+                            to join this ride.
                         </p>
                     </div>
 

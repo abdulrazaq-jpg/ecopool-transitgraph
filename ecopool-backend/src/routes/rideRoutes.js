@@ -6,14 +6,17 @@ import {
     searchRides,
     getRideById,
     getMyPublishedRides,
-    getAvailableRides
+    getAvailableRides,
+    updateRide,
+    cancelRide
 } from "../controllers/rideController.js";
 
 import {
     createRideRequest,
     getMyRideRequests,
     getHostRideRequests,
-    respondToRideRequest
+    respondToRideRequest,
+    cancelRideRequest
 } from "../controllers/rideRequestController.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
@@ -60,6 +63,26 @@ router.get(
 );
 
 // ==========================================
+// HOST: UPDATE A PUBLISHED RIDE
+// ==========================================
+
+router.put(
+    "/:id",
+    authMiddleware,
+    updateRide
+);
+
+// ==========================================
+// HOST: CANCEL A PUBLISHED RIDE
+// ==========================================
+
+router.patch(
+    "/:id/cancel",
+    authMiddleware,
+    cancelRide
+);
+
+// ==========================================
 // PASSENGER: VIEW MY REQUESTS
 // ==========================================
 
@@ -70,7 +93,17 @@ router.get(
 );
 
 // ==========================================
-// HOST: VIEW INCOMING REQUESTS
+// PASSENGER: CANCEL MY RIDE REQUEST
+// ==========================================
+
+router.patch(
+    "/requests/:requestId/cancel",
+    authMiddleware,
+    cancelRideRequest
+);
+
+// ==========================================
+// HOST: VIEW REQUESTS FOR MY RIDES
 // ==========================================
 
 router.get(

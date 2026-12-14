@@ -68,3 +68,111 @@ export const loginValidator = [
         .withMessage("Password is required.")
 
 ];
+
+
+// ==========================================
+// UPDATE PROFILE VALIDATION
+// ==========================================
+
+export const updateProfileValidator = [
+
+    body("fullName")
+        .trim()
+        .notEmpty()
+        .withMessage("Full name cannot be empty.")
+        .isLength({ min: 2, max: 100 })
+        .withMessage("Full name must be between 2 and 100 characters."),
+
+    body("contactNumber")
+        .trim()
+        .notEmpty()
+        .withMessage("Contact number is required.")
+        .matches(/^[6-9]\d{9}$/)
+        .withMessage("Please enter a valid 10-digit Indian mobile number."),
+
+    body("department")
+        .optional({ values: "null" })
+        .isString()
+        .withMessage("Department must be text.")
+        .trim()
+        .isLength({ max: 100 })
+        .withMessage("Department cannot exceed 100 characters.")
+
+];
+
+
+// ==========================================
+// CHANGE PASSWORD VALIDATION
+// ==========================================
+
+export const changePasswordValidator = [
+
+    body("currentPassword")
+        .notEmpty()
+        .withMessage("Current password is required."),
+
+    body("newPassword")
+        .notEmpty()
+        .withMessage("New password is required.")
+        .isLength({ min: 8 })
+        .withMessage("New password must contain at least 8 characters."),
+
+    body("confirmPassword")
+        .notEmpty()
+        .withMessage("Please confirm your new password.")
+        .custom((value, { req }) => {
+            if (value !== req.body.newPassword) {
+                throw new Error("Passwords do not match.");
+            }
+
+            return true;
+        })
+
+];
+
+
+// ==========================================
+// FORGOT PASSWORD VALIDATION
+// ==========================================
+
+export const forgotPasswordValidator = [
+
+    body("email")
+        .trim()
+        .notEmpty()
+        .withMessage("Email address is required.")
+        .isEmail()
+        .withMessage("Please enter a valid email address.")
+
+];
+
+
+// ==========================================
+// RESET PASSWORD VALIDATION
+// ==========================================
+
+export const resetPasswordValidator = [
+
+    body("token")
+        .trim()
+        .notEmpty()
+        .withMessage("Invalid or missing password reset token."),
+
+    body("password")
+        .notEmpty()
+        .withMessage("New password is required.")
+        .isLength({ min: 8 })
+        .withMessage("Password must contain at least 8 characters."),
+
+    body("confirmPassword")
+        .notEmpty()
+        .withMessage("Please confirm your new password.")
+        .custom((value, { req }) => {
+            if (value !== req.body.password) {
+                throw new Error("Passwords do not match.");
+            }
+
+            return true;
+        })
+
+];
