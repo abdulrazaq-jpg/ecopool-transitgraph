@@ -20,6 +20,15 @@ function MyPublishedRides() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancellingRideId, setCancellingRideId] = useState(null);
+  const [currentTimeMs, setCurrentTimeMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      setCurrentTimeMs(Date.now());
+    }, 30000);
+
+    return () => clearInterval(intervalId);
+  }, []);
 
   const getToken = () => {
     return (
@@ -165,6 +174,69 @@ function MyPublishedRides() {
     if (!time) return "N/A";
 
     return time;
+  };
+
+  // CHECK HOST CANCELLATION ELIGIBILITY (> 1 HOUR BEFORE DEPARTURE)
+  const getHostCancellationStatus = (ride) => {
+    if (ride.status !== "ACTIVE") {
+      return { allowed: false, reason: "" };
+    }
+
+    if (!ride?.date || !ride?.time) {
+      return {
+        allowed: false,
+        reason: "Departure details are unavailable for cancellation.",
+      };
+    }
+
+    const parsedDate = new Date(ride.date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return {
+        allowed: false,
+        reason: "Departure details are unavailable for cancellation.",
+      };
+    }
+
+    const datePart = parsedDate.toISOString().slice(0, 10);
+    const [year, month, day] = datePart.split("-").map(Number);
+    const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(
+      String(ride.time).trim()
+    );
+
+    if (!timeMatch) {
+      return {
+        allowed: false,
+        reason: "Departure details are unavailable for cancellation.",
+      };
+    }
+
+    const departure = new Date(
+      year,
+      month - 1,
+      day,
+      Number(timeMatch[1]),
+      Number(timeMatch[2]),
+      0,
+      0
+    );
+
+    const remainingMs = departure.getTime() - currentTimeMs;
+
+    if (remainingMs <= 0) {
+      return {
+        allowed: false,
+        reason: "This ride has already departed and cannot be cancelled.",
+      };
+    }
+
+    if (remainingMs <= 60 * 60 * 1000) {
+      return {
+        allowed: false,
+        reason: "Rides cannot be cancelled within 1 hour of departure.",
+      };
+    }
+
+    return { allowed: true, reason: "" };
   };
 
   if (loading) {
@@ -317,7 +389,10 @@ function MyPublishedRides() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-            {rides.map((ride) => (
+            {rides.map((ride) => {
+              const cancelStatus = getHostCancellationStatus(ride);
+
+              return (
               <div
                 key={ride._id}
                 className="bg-white rounded-xl p-6 shadow-sm hover:shadow-md transition"
@@ -328,6 +403,8 @@ function MyPublishedRides() {
 
                   <span className="font-bold text-[#00a651]">
                     {ride.vehicle}
+                    {ride.vehicleType ? ` · ${ride.vehicleType}` : ""}
+                    {ride.fuelType ? ` · ${ride.fuelType}` : ""}
                   </span>
 
                   <span
@@ -407,13 +484,45 @@ function MyPublishedRides() {
 
                   <div>
                     <p className="text-xs text-gray-500 mb-1">
-                      Fuel Cost
+                      Approx. Fuel Cost
                     </p>
 
                     <strong>
-                      ₹{ride.fuelCostEstimate ?? 0}
+                      ₹{Number(
+                        ride.totalFuelCostEstimate ?? ride.fuelCostEstimate ?? 0
+                      ).toFixed(2)}
                     </strong>
+
+                    {ride.fuelCostPerPerson !== null && ride.fuelCostPerPerson !== undefined && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        ~₹{Number(ride.fuelCostPerPerson).toFixed(2)} / person
+                      </p>
+                    )}
                   </div>
+
+                  {ride.vehicleMileage !== null && ride.vehicleMileage !== undefined && (
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">
+                        Mileage Used
+                      </p>
+
+                      <strong>
+                        {ride.vehicleMileage} km/L
+                      </strong>
+                    </div>
+                  )}
+
+                  {ride.distanceKm !== null && ride.distanceKm !== undefined && (
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">
+                        Route Distance
+                      </p>
+
+                      <strong>
+                        {ride.distanceKm} km
+                      </strong>
+                    </div>
+                  )}
 
                 </div>
 
@@ -470,9 +579,10 @@ function MyPublishedRides() {
                   <button
                     onClick={() => handleCancel(ride._id)}
                     disabled={
-                      ride.status !== "ACTIVE" ||
+                      !cancelStatus.allowed ||
                       cancellingRideId === ride._id
                     }
+                    title={cancelStatus.reason || "Cancel Ride"}
                     className="flex-1 min-w-[100px] bg-red-100 text-red-700 px-3 py-2.5 rounded-lg font-semibold hover:bg-red-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {cancellingRideId === ride._id
@@ -495,8 +605,15 @@ function MyPublishedRides() {
 
                 </div>
 
+                {ride.status === "ACTIVE" && !cancelStatus.allowed && (
+                  <p className="text-xs text-red-600 font-medium mt-3">
+                    {cancelStatus.reason}
+                  </p>
+                )}
+
               </div>
-            ))}
+              );
+            })}
 
           </div>
         )}

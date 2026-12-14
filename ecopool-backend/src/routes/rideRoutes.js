@@ -3,6 +3,9 @@ import express from "express";
 
 import {
     createRide,
+    previewRoute,
+    getMileageDefaultsController,
+    estimateFuelCostController,
     searchRides,
     getRideById,
     getMyPublishedRides,
@@ -29,6 +32,36 @@ import {
 import validate from "../middleware/validationMiddleware.js";
 
 const router = express.Router();
+
+// ==========================================
+// HOST: GET DEFAULT VEHICLE MILEAGES
+// ==========================================
+
+router.get(
+    "/mileage-defaults",
+    authMiddleware,
+    getMileageDefaultsController
+);
+
+// ==========================================
+// HOST: ESTIMATE FUEL COST
+// ==========================================
+
+router.post(
+    "/fuel-estimate",
+    authMiddleware,
+    estimateFuelCostController
+);
+
+// ==========================================
+// HOST: PREVIEW DRIVING ROUTE
+// ==========================================
+
+router.post(
+    "/route-preview",
+    authMiddleware,
+    previewRoute
+);
 
 // ==========================================
 // FIND AVAILABLE RIDES

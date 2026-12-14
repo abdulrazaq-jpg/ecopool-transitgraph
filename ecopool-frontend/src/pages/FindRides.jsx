@@ -435,12 +435,25 @@ const FindRides = () => {
                                             {" "} / {ride.totalSeats} total
                                         </p>
 
-                                        <p>🚘 {ride.vehicle}</p>
+                                        {ride.distanceKm !== null && ride.distanceKm !== undefined && (
+                                            <p>🛣️ Distance: {ride.distanceKm} km</p>
+                                        )}
 
-                                        {ride.fuelCostEstimate !== undefined && (
+                                        <p>
+                                            🚘 {ride.vehicle}
+                                            {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
+                                            {ride.fuelType ? ` · ${ride.fuelType}` : ""}
+                                        </p>
+
+                                        {(ride.fuelCostPerPerson ?? ride.fuelCostEstimate) !== undefined && (
                                             <p>
-                                                ⛽ Estimated fuel cost: ₹
-                                                {Number(ride.fuelCostEstimate).toLocaleString("en-IN")}
+                                                ⛽ Approx. fuel cost per person: ₹
+                                                {Number(
+                                                    ride.fuelCostPerPerson ?? ride.fuelCostEstimate
+                                                ).toLocaleString("en-IN", {
+                                                    minimumFractionDigits: 2,
+                                                    maximumFractionDigits: 2
+                                                })}
                                             </p>
                                         )}
 

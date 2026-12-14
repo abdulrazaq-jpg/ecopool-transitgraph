@@ -76,10 +76,71 @@ const rideSchema = new mongoose.Schema(
             enum: ["Car", "Bike", "Other"]
         },
 
+        vehicleType: {
+            type: String,
+            enum: ["Two-wheeler", "Four-wheeler", null],
+            default: null
+        },
+
+        fuelType: {
+            type: String,
+            enum: ["Petrol", "Diesel", null],
+            default: null
+        },
+
+        vehicleMileage: {
+            type: Number,
+            min: 0.1,
+            default: null
+        },
+
         vehicleNumber: {
             type: String,
             trim: true,
             default: ""
+        },
+
+        // Route details (calculated via OpenRouteService / HeiGIT)
+        distanceKm: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+
+        estimatedDurationMinutes: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+
+        // Fuel price snapshot & automatic cost estimates
+        fuelPricePerLitre: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+
+        fuelPriceLocation: {
+            type: String,
+            trim: true,
+            default: null
+        },
+
+        fuelPriceUpdatedAt: {
+            type: Date,
+            default: null
+        },
+
+        totalFuelCostEstimate: {
+            type: Number,
+            min: 0,
+            default: null
+        },
+
+        fuelCostPerPerson: {
+            type: Number,
+            min: 0,
+            default: null
         },
 
         // Estimated total journey fuel cost

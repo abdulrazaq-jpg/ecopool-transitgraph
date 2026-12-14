@@ -324,6 +324,24 @@ const RideDetails = () => {
                             </p>
                         </div>
 
+                        {ride.distanceKm !== null && ride.distanceKm !== undefined && (
+                            <div>
+                                <p className="text-sm text-gray-500">Route Distance</p>
+                                <p className="font-semibold text-gray-800 mt-2">
+                                    🛣️ {ride.distanceKm} km
+                                </p>
+                            </div>
+                        )}
+
+                        {ride.estimatedDurationMinutes !== null && ride.estimatedDurationMinutes !== undefined && (
+                            <div>
+                                <p className="text-sm text-gray-500">Estimated Duration</p>
+                                <p className="font-semibold text-gray-800 mt-2">
+                                    ⏱️ {ride.estimatedDurationMinutes} mins
+                                </p>
+                            </div>
+                        )}
+
                     </div>
 
                 </section>
@@ -371,9 +389,10 @@ const RideDetails = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
 
                         <div>
-                            <p className="text-sm text-gray-500">Vehicle Type</p>
+                            <p className="text-sm text-gray-500">Vehicle</p>
                             <p className="font-semibold text-gray-800 mt-2">
                                 🚘 {ride.vehicle}
+                                {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
                             </p>
                         </div>
 
@@ -384,6 +403,24 @@ const RideDetails = () => {
                             </p>
                         </div>
 
+                        {ride.fuelType && (
+                            <div>
+                                <p className="text-sm text-gray-500">Fuel Type</p>
+                                <p className="font-semibold text-gray-800 mt-2">
+                                    ⛽ {ride.fuelType}
+                                </p>
+                            </div>
+                        )}
+
+                        {ride.vehicleMileage !== null && ride.vehicleMileage !== undefined && (
+                            <div>
+                                <p className="text-sm text-gray-500">Vehicle Mileage</p>
+                                <p className="font-semibold text-gray-800 mt-2">
+                                    {ride.vehicleMileage} km/litre
+                                </p>
+                            </div>
+                        )}
+
                     </div>
 
                 </section>
@@ -393,15 +430,38 @@ const RideDetails = () => {
                 <section className="bg-white rounded-2xl shadow-sm p-6 md:p-8 mb-6">
 
                     <h2 className="text-xl font-bold text-gray-800 mb-3">
-                        Estimated Fuel Cost
+                        Approximate Fuel Cost
                     </h2>
 
-                    <p className="text-3xl font-bold text-green-700">
-                        ₹{ride.fuelCostEstimate}
-                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4">
+                        <div>
+                            <p className="text-sm text-gray-500">
+                                Approximate Total Fuel Cost
+                            </p>
+                            <p className="text-3xl font-bold text-green-700 mt-1">
+                                ₹{Number(
+                                    ride.totalFuelCostEstimate ?? ride.fuelCostEstimate ?? 0
+                                ).toFixed(2)}
+                            </p>
+                        </div>
 
-                    <p className="text-sm text-gray-500 mt-2">
-                        Estimated total fuel cost for the journey.
+                        {ride.fuelCostPerPerson !== null && ride.fuelCostPerPerson !== undefined && (
+                            <div>
+                                <p className="text-sm text-gray-500">
+                                    Approximate Cost Per Person
+                                </p>
+                                <p className="text-3xl font-bold text-green-700 mt-1">
+                                    ₹{Number(ride.fuelCostPerPerson).toFixed(2)}
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    <p className="text-sm text-gray-500 mt-3">
+                        Approximate estimate shared equally among the driver and accepted passengers
+                        {ride.fuelPricePerLitre !== null && ride.fuelPricePerLitre !== undefined
+                            ? ` (based on ₹${Number(ride.fuelPricePerLitre).toFixed(2)}/litre${ride.fuelPriceLocation ? ` in ${ride.fuelPriceLocation}` : ""}).`
+                            : "."}
                     </p>
 
                 </section>

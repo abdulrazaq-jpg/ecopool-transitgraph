@@ -70,9 +70,30 @@ export const createRideValidator = [
 
     body("vehicle")
         .notEmpty()
-        .withMessage("Vehicle type is required.")
+        .withMessage("Vehicle is required.")
         .isIn(["Car", "Bike", "Other"])
         .withMessage("Vehicle must be Car, Bike or Other."),
+
+    body("vehicleType")
+        .optional({ values: "null" })
+        .isIn(["Two-wheeler", "Four-wheeler"])
+        .withMessage("Vehicle type must be Two-wheeler or Four-wheeler."),
+
+    body("fuelType")
+        .optional({ values: "null" })
+        .isIn(["Petrol", "Diesel"])
+        .withMessage("Fuel type must be Petrol or Diesel."),
+
+    body("vehicleMileage")
+        .optional({ values: "null" })
+        .custom((value) => {
+            if (value === "") return true;
+            const num = Number(value);
+            if (!Number.isFinite(num) || num <= 0) {
+                throw new Error("Vehicle mileage must be a positive number.");
+            }
+            return true;
+        }),
 
     body("vehicleNumber")
         .optional({ values: "falsy" })
@@ -81,8 +102,7 @@ export const createRideValidator = [
         .trim(),
 
     body("fuelCostEstimate")
-        .notEmpty()
-        .withMessage("Fuel cost estimate is required.")
+        .optional({ values: "null" })
         .isFloat({ min: 0 })
         .withMessage("Fuel cost estimate must be a non-negative number."),
 

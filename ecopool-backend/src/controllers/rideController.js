@@ -4,22 +4,175 @@ import Ride from "../models/Ride.js";
 import LicenseVerification from "../models/LicenseVerification.js";
 import RideRequest from "../models/RideRequest.js";
 import Notification from "../models/Notification.js";
+import { calculateDrivingRoute } from "../services/routeService.js";
+import {
+    VALID_VEHICLE_TYPES,
+    VALID_FUEL_TYPES,
+    getMileageDefaults,
+    resolveVehicleMileage,
+    getFuelPrice,
+    calculateFuelCosts,
+    calculatePerPersonShare
+} from "../services/fuelService.js";
+
+const inferVehicleType = (vehicle, vehicleType) => {
+    if (vehicleType !== undefined && vehicleType !== null && vehicleType !== "") {
+        return vehicleType;
+    }
+    return vehicle === "Bike" ? "Two-wheeler" : "Four-wheeler";
+};
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+const getRideDepartureDateTime = (ride) => {
+    if (!ride?.date || !ride?.time) return null;
+
+    const parsedDate = new Date(ride.date);
+    if (Number.isNaN(parsedDate.getTime())) return null;
+
+    const datePart = parsedDate.toISOString().slice(0, 10);
+    const [year, month, day] = datePart.split("-").map(Number);
+
+    const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(ride.time).trim());
+    if (!timeMatch) return null;
+
+    const hours = Number(timeMatch[1]);
+    const minutes = Number(timeMatch[2]);
+
+    const departure = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    return Number.isNaN(departure.getTime()) ? null : departure;
+};
 
 const hasRideDeparted = (ride) => {
-    if (!ride?.date || !ride?.time) return true;
-
-    const departure = new Date(ride.date);
-    const [hours, minutes] = String(ride.time).split(":");
-
-    departure.setHours(
-        Number(hours),
-        Number(minutes),
-        0,
-        0
-    );
-
-    return Number.isNaN(departure.getTime()) || departure <= new Date();
+    const departure = getRideDepartureDateTime(ride);
+    return !departure || departure <= new Date();
 };
+
+// ==========================================
+// GET DEFAULT MILEAGES
+// ==========================================
+
+export const getMileageDefaultsController = async (req, res, next) => {
+    try {
+        const defaults = await getMileageDefaults();
+
+        return res.status(200).json({
+            success: true,
+            defaults
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+// ==========================================
+// PREVIEW FUEL COST ESTIMATE
+// ==========================================
+
+export const estimateFuelCostController = async (req, res, next) => {
+    try {
+        const {
+            source,
+            destination,
+            vehicle,
+            vehicleType,
+            fuelType,
+            vehicleMileage
+        } = req.body;
+
+        const resolvedVehicleType = inferVehicleType(vehicle, vehicleType);
+        const resolvedFuelType = fuelType || "Petrol";
+
+        if (!VALID_VEHICLE_TYPES.includes(resolvedVehicleType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Vehicle type must be Two-wheeler or Four-wheeler."
+            });
+        }
+
+        if (!VALID_FUEL_TYPES.includes(resolvedFuelType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Fuel type must be Petrol or Diesel."
+            });
+        }
+
+        const resolvedMileage = await resolveVehicleMileage(
+            resolvedVehicleType,
+            vehicleMileage
+        );
+
+        const route = await calculateDrivingRoute(source, destination);
+
+        const fuelSnapshot = await getFuelPrice({
+            fuelType: resolvedFuelType,
+            city: route.sourceLocation?.city,
+            state: route.sourceLocation?.state
+        });
+
+        const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
+            distanceKm: route.distanceKm,
+            vehicleMileage: resolvedMileage,
+            fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
+            acceptedPassengerCount: 0
+        });
+
+        return res.status(200).json({
+            success: true,
+            distanceKm: route.distanceKm,
+            estimatedDurationMinutes: route.estimatedDurationMinutes,
+            vehicleType: resolvedVehicleType,
+            fuelType: resolvedFuelType,
+            vehicleMileage: resolvedMileage,
+            fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
+            fuelPriceLocation: fuelSnapshot.fuelPriceLocation,
+            fuelPriceUpdatedAt: fuelSnapshot.fuelPriceUpdatedAt,
+            totalFuelCostEstimate,
+            fuelCostPerPerson
+        });
+
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        next(error);
+    }
+};
+
+
+// ==========================================
+// PREVIEW DRIVING ROUTE (DISTANCE & DURATION)
+// ==========================================
+
+export const previewRoute = async (req, res, next) => {
+    try {
+        const { source, destination } = req.body;
+
+        const route = await calculateDrivingRoute(source, destination);
+
+        return res.status(200).json({
+            success: true,
+            distanceKm: route.distanceKm,
+            estimatedDurationMinutes: route.estimatedDurationMinutes
+        });
+
+    } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        next(error);
+    }
+};
+
 
 // ==========================================
 // CREATE A NEW RIDE
@@ -48,10 +201,34 @@ export const createRide = async (req, res, next) => {
             time,
             totalSeats,
             vehicle,
+            vehicleType,
+            fuelType,
+            vehicleMileage,
             vehicleNumber,
-            fuelCostEstimate,
             description
         } = req.body;
+
+        const resolvedVehicleType = inferVehicleType(vehicle, vehicleType);
+        const resolvedFuelType = fuelType || "Petrol";
+
+        if (!VALID_VEHICLE_TYPES.includes(resolvedVehicleType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Vehicle type must be Two-wheeler or Four-wheeler."
+            });
+        }
+
+        if (!VALID_FUEL_TYPES.includes(resolvedFuelType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Fuel type must be Petrol or Diesel."
+            });
+        }
+
+        const resolvedMileage = await resolveVehicleMileage(
+            resolvedVehicleType,
+            vehicleMileage
+        );
 
         const departureDateTime = new Date(date);
         const [hours, minutes] = time.split(":");
@@ -70,6 +247,21 @@ export const createRide = async (req, res, next) => {
             });
         }
 
+        const route = await calculateDrivingRoute(source, destination);
+
+        const fuelSnapshot = await getFuelPrice({
+            fuelType: resolvedFuelType,
+            city: route.sourceLocation?.city,
+            state: route.sourceLocation?.state
+        });
+
+        const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
+            distanceKm: route.distanceKm,
+            vehicleMileage: resolvedMileage,
+            fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
+            acceptedPassengerCount: 0
+        });
+
         const ride = await Ride.create({
             publisher: userId,
             source,
@@ -79,8 +271,18 @@ export const createRide = async (req, res, next) => {
             totalSeats: Number(totalSeats),
             availableSeats: Number(totalSeats),
             vehicle,
+            vehicleType: resolvedVehicleType,
+            fuelType: resolvedFuelType,
+            vehicleMileage: resolvedMileage,
             vehicleNumber,
-            fuelCostEstimate: Number(fuelCostEstimate),
+            distanceKm: route.distanceKm,
+            estimatedDurationMinutes: route.estimatedDurationMinutes,
+            fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
+            fuelPriceLocation: fuelSnapshot.fuelPriceLocation,
+            fuelPriceUpdatedAt: fuelSnapshot.fuelPriceUpdatedAt,
+            totalFuelCostEstimate,
+            fuelCostPerPerson,
+            fuelCostEstimate: totalFuelCostEstimate,
             description,
             status: "ACTIVE"
         });
@@ -92,6 +294,13 @@ export const createRide = async (req, res, next) => {
         });
 
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         next(error);
     }
 };
@@ -415,6 +624,9 @@ export const updateRide = async (req, res, next) => {
             time,
             totalSeats,
             vehicle,
+            vehicleType,
+            fuelType,
+            vehicleMileage,
             vehicleNumber,
             fuelCostEstimate,
             description
@@ -423,8 +635,7 @@ export const updateRide = async (req, res, next) => {
         if (
             typeof source !== "string" || !source.trim() ||
             typeof destination !== "string" || !destination.trim() ||
-            !date || !time || totalSeats === undefined ||
-            !vehicle || fuelCostEstimate === undefined
+            !date || !time || totalSeats === undefined || !vehicle
         ) {
             return res.status(400).json({
                 success: false,
@@ -497,13 +708,46 @@ export const updateRide = async (req, res, next) => {
             });
         }
 
-        const fuelCost = Number(fuelCostEstimate);
+        let fuelCost = 0;
+        if (fuelCostEstimate !== undefined && fuelCostEstimate !== null && fuelCostEstimate !== "") {
+            fuelCost = Number(fuelCostEstimate);
+            if (!Number.isFinite(fuelCost) || fuelCost < 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid estimated fuel cost."
+                });
+            }
+        }
 
-        if (!Number.isFinite(fuelCost) || fuelCost < 0) {
+        const hasVehicleTypeField =
+            vehicleType !== undefined && vehicleType !== null && vehicleType !== "";
+        const hasFuelTypeField =
+            fuelType !== undefined && fuelType !== null && fuelType !== "";
+        const hasCustomMileageField =
+            vehicleMileage !== undefined && vehicleMileage !== null && vehicleMileage !== "";
+
+        if (hasVehicleTypeField && !VALID_VEHICLE_TYPES.includes(vehicleType)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid estimated fuel cost."
+                message: "Vehicle type must be Two-wheeler or Four-wheeler."
             });
+        }
+
+        if (hasFuelTypeField && !VALID_FUEL_TYPES.includes(fuelType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Fuel type must be Petrol or Diesel."
+            });
+        }
+
+        if (hasCustomMileageField) {
+            const parsedMileage = Number(vehicleMileage);
+            if (!Number.isFinite(parsedMileage) || parsedMileage <= 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Vehicle mileage must be a positive number."
+                });
+            }
         }
 
         if (
@@ -559,15 +803,105 @@ export const updateRide = async (req, res, next) => {
             });
         }
 
-        ride.source = source.trim();
-        ride.destination = destination.trim();
+        const trimmedSource = source.trim();
+        const trimmedDestination = destination.trim();
+
+        const resolvedVehicleType = hasVehicleTypeField
+            ? vehicleType
+            : (ride.vehicleType || inferVehicleType(vehicle, null));
+        const resolvedFuelType = hasFuelTypeField
+            ? fuelType
+            : (ride.fuelType || "Petrol");
+
+        const locationsChanged =
+            trimmedSource.toLowerCase() !== ride.source.trim().toLowerCase() ||
+            trimmedDestination.toLowerCase() !== ride.destination.trim().toLowerCase();
+
+        const vehicleTypeChanged = resolvedVehicleType !== ride.vehicleType;
+        const fuelTypeChanged = resolvedFuelType !== ride.fuelType;
+        const mileageChanged =
+            (hasCustomMileageField && Number(Number(vehicleMileage).toFixed(2)) !== ride.vehicleMileage) ||
+            (vehicleTypeChanged && !hasCustomMileageField);
+
+        const missingRouteOrFuelSnapshot =
+            ride.distanceKm === null ||
+            ride.distanceKm === undefined ||
+            ride.fuelPricePerLitre === null ||
+            ride.fuelPricePerLitre === undefined ||
+            ride.totalFuelCostEstimate === null ||
+            ride.totalFuelCostEstimate === undefined;
+
+        const acceptedPassengerCount = await RideRequest.countDocuments({
+            ride: ride._id,
+            status: "ACCEPTED"
+        });
+
+        let routeResult = null;
+
+        if (locationsChanged || ride.distanceKm === null || ride.distanceKm === undefined) {
+            routeResult = await calculateDrivingRoute(trimmedSource, trimmedDestination);
+            ride.distanceKm = routeResult.distanceKm;
+            ride.estimatedDurationMinutes = routeResult.estimatedDurationMinutes;
+        }
+
+        const resolvedMileage = hasCustomMileageField
+            ? await resolveVehicleMileage(resolvedVehicleType, vehicleMileage)
+            : (vehicleTypeChanged || !ride.vehicleMileage)
+                ? await resolveVehicleMileage(resolvedVehicleType, null)
+                : ride.vehicleMileage;
+
+        if (locationsChanged || fuelTypeChanged || ride.fuelPricePerLitre === null || ride.fuelPricePerLitre === undefined) {
+            const locationMeta = routeResult
+                ? routeResult.sourceLocation
+                : (await calculateDrivingRoute(trimmedSource, trimmedDestination)).sourceLocation;
+
+            const fuelSnapshot = await getFuelPrice({
+                fuelType: resolvedFuelType,
+                city: locationMeta?.city,
+                state: locationMeta?.state
+            });
+
+            ride.fuelPricePerLitre = fuelSnapshot.fuelPricePerLitre;
+            ride.fuelPriceLocation = fuelSnapshot.fuelPriceLocation;
+            ride.fuelPriceUpdatedAt = fuelSnapshot.fuelPriceUpdatedAt;
+        }
+
+        if (
+            locationsChanged ||
+            vehicleTypeChanged ||
+            fuelTypeChanged ||
+            mileageChanged ||
+            missingRouteOrFuelSnapshot
+        ) {
+            const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
+                distanceKm: ride.distanceKm,
+                vehicleMileage: resolvedMileage,
+                fuelPricePerLitre: ride.fuelPricePerLitre,
+                acceptedPassengerCount
+            });
+
+            ride.totalFuelCostEstimate = totalFuelCostEstimate;
+            ride.fuelCostPerPerson = fuelCostPerPerson;
+            ride.fuelCostEstimate = totalFuelCostEstimate;
+        } else {
+            ride.fuelCostPerPerson = calculatePerPersonShare(
+                ride.totalFuelCostEstimate,
+                acceptedPassengerCount
+            );
+            ride.fuelCostEstimate = ride.totalFuelCostEstimate ?? fuelCost;
+        }
+
+        ride.source = trimmedSource;
+        ride.destination = trimmedDestination;
         ride.date = updatedDate;
         ride.time = time;
         ride.totalSeats = seats;
         ride.availableSeats = seats - occupiedSeats;
         ride.vehicle = vehicle;
+        ride.vehicleType = resolvedVehicleType;
+        ride.fuelType = resolvedFuelType;
+        ride.vehicleMileage = resolvedMileage;
         ride.vehicleNumber = vehicleNumber?.trim() || "";
-        ride.fuelCostEstimate = fuelCost;
         ride.description = description?.trim() || "";
 
         await ride.save();
@@ -579,6 +913,13 @@ export const updateRide = async (req, res, next) => {
         });
 
     } catch (error) {
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({
+                success: false,
+                message: error.message
+            });
+        }
+
         next(error);
     }
 };
@@ -628,6 +969,27 @@ export const cancelRide = async (req, res, next) => {
                 throw error;
             }
 
+            const departureDateTime = getRideDepartureDateTime(ride);
+            const remainingMs = departureDateTime
+                ? departureDateTime.getTime() - Date.now()
+                : -1;
+
+            if (remainingMs <= 0) {
+                const error = new Error(
+                    "This ride has already departed and cannot be cancelled."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
+
+            if (remainingMs <= ONE_HOUR_MS) {
+                const error = new Error(
+                    "Rides cannot be cancelled within 1 hour of departure."
+                );
+                error.statusCode = 400;
+                throw error;
+            }
+
             const affectedRequests = await RideRequest.find({
                 ride: ride._id,
                 status: {
@@ -652,6 +1014,16 @@ export const cancelRide = async (req, res, next) => {
             );
 
             ride.status = "CANCELLED";
+
+            if (
+                ride.totalFuelCostEstimate !== null &&
+                ride.totalFuelCostEstimate !== undefined
+            ) {
+                ride.fuelCostPerPerson = calculatePerPersonShare(
+                    ride.totalFuelCostEstimate,
+                    0
+                );
+            }
 
             await ride.save({ session });
 
