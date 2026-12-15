@@ -326,3 +326,25 @@ export const calculatePerPersonShare = (
     const safePassengers = Math.max(0, Math.floor(Number(acceptedPassengerCount) || 0));
     return Number((Number(totalFuelCostEstimate) / (1 + safePassengers)).toFixed(2));
 };
+
+/**
+ * Return a plain ride object with dynamically calculated fuelCostPerPerson
+ * based on totalFuelCostEstimate (falling back to fuelCostEstimate) and
+ * the distinct accepted passenger count (driver is always included).
+ * @param {object} ride
+ * @param {number} acceptedPassengerCount
+ * @returns {object}
+ */
+export const enrichRideWithFuelShare = (ride, acceptedPassengerCount = 0) => {
+    const rideObj = typeof ride?.toObject === "function" ? ride.toObject() : { ...ride };
+    const totalCost = rideObj.totalFuelCostEstimate ?? rideObj.fuelCostEstimate ?? null;
+    const safePassengers = Math.max(0, Math.floor(Number(acceptedPassengerCount) || 0));
+    const fuelCostPerPerson = calculatePerPersonShare(totalCost, safePassengers);
+
+    return {
+        ...rideObj,
+        ...(totalCost !== null && totalCost !== undefined ? { totalFuelCostEstimate: Number(Number(totalCost).toFixed(2)) } : {}),
+        fuelCostPerPerson,
+        acceptedPassengerCount: safePassengers
+    };
+};

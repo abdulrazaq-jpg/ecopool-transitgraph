@@ -2,6 +2,18 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
+import {
+    Bike,
+    CalendarDays,
+    CarFront,
+    Clock,
+    Fuel,
+    MapPinCheck,
+    MapPinned,
+    Route,
+    Timer,
+    Users,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
@@ -271,7 +283,13 @@ const RideDetails = () => {
                             {ride.status === "ACTIVE" ? "Available Ride" : ride.status}
                         </span>
 
-                        <span className="text-3xl">🚗</span>
+                        <span className="text-green-700" aria-hidden="true">
+                            {ride.vehicle === "Bike" ? (
+                                <Bike className="icon-lg" />
+                            ) : (
+                                <CarFront className="icon-lg" />
+                            )}
+                        </span>
 
                     </div>
 
@@ -282,8 +300,9 @@ const RideDetails = () => {
                                 Starting Point
                             </p>
 
-                            <h2 className="text-2xl font-bold text-gray-800 mt-2">
-                                📍 {ride.source}
+                            <h2 className="text-2xl font-bold text-gray-800 mt-2 icon-inline">
+                                <MapPinned className="icon-md text-green-700" aria-hidden="true" />
+                                <span>{ride.source}</span>
                             </h2>
                         </div>
 
@@ -292,8 +311,9 @@ const RideDetails = () => {
                                 Destination
                             </p>
 
-                            <h2 className="text-2xl font-bold text-gray-800 mt-2">
-                                🏁 {ride.destination}
+                            <h2 className="text-2xl font-bold text-gray-800 mt-2 icon-inline">
+                                <MapPinCheck className="icon-md text-green-700" aria-hidden="true" />
+                                <span>{ride.destination}</span>
                             </h2>
                         </div>
 
@@ -305,30 +325,34 @@ const RideDetails = () => {
 
                         <div>
                             <p className="text-sm text-gray-500">Travel Date</p>
-                            <p className="font-semibold text-gray-800 mt-2">
-                                📅 {formatDate(ride.date)}
+                            <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                <CalendarDays className="icon-sm text-green-700" aria-hidden="true" />
+                                <span>{formatDate(ride.date)}</span>
                             </p>
                         </div>
 
                         <div>
                             <p className="text-sm text-gray-500">Departure Time</p>
-                            <p className="font-semibold text-gray-800 mt-2">
-                                🕒 {ride.time}
+                            <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                <Clock className="icon-sm text-green-700" aria-hidden="true" />
+                                <span>{ride.time}</span>
                             </p>
                         </div>
 
                         <div>
                             <p className="text-sm text-gray-500">Available Seats</p>
-                            <p className="font-semibold text-green-700 mt-2">
-                                💺 {ride.availableSeats} / {ride.totalSeats}
+                            <p className="font-semibold text-green-700 mt-2 icon-inline">
+                                <Users className="icon-sm text-green-700" aria-hidden="true" />
+                                <span>{ride.availableSeats} / {ride.totalSeats}</span>
                             </p>
                         </div>
 
                         {ride.distanceKm !== null && ride.distanceKm !== undefined && (
                             <div>
                                 <p className="text-sm text-gray-500">Route Distance</p>
-                                <p className="font-semibold text-gray-800 mt-2">
-                                    🛣️ {ride.distanceKm} km
+                                <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                    <Route className="icon-sm text-green-700" aria-hidden="true" />
+                                    <span>{ride.distanceKm} km</span>
                                 </p>
                             </div>
                         )}
@@ -336,8 +360,9 @@ const RideDetails = () => {
                         {ride.estimatedDurationMinutes !== null && ride.estimatedDurationMinutes !== undefined && (
                             <div>
                                 <p className="text-sm text-gray-500">Estimated Duration</p>
-                                <p className="font-semibold text-gray-800 mt-2">
-                                    ⏱️ {ride.estimatedDurationMinutes} mins
+                                <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                    <Timer className="icon-sm text-green-700" aria-hidden="true" />
+                                    <span>{ride.estimatedDurationMinutes} mins</span>
                                 </p>
                             </div>
                         )}
@@ -390,9 +415,16 @@ const RideDetails = () => {
 
                         <div>
                             <p className="text-sm text-gray-500">Vehicle</p>
-                            <p className="font-semibold text-gray-800 mt-2">
-                                🚘 {ride.vehicle}
-                                {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
+                            <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                {ride.vehicle === "Bike" ? (
+                                    <Bike className="icon-sm text-green-700" aria-hidden="true" />
+                                ) : (
+                                    <CarFront className="icon-sm text-green-700" aria-hidden="true" />
+                                )}
+                                <span>
+                                    {ride.vehicle}
+                                    {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
+                                </span>
                             </p>
                         </div>
 
@@ -406,8 +438,9 @@ const RideDetails = () => {
                         {ride.fuelType && (
                             <div>
                                 <p className="text-sm text-gray-500">Fuel Type</p>
-                                <p className="font-semibold text-gray-800 mt-2">
-                                    ⛽ {ride.fuelType}
+                                <p className="font-semibold text-gray-800 mt-2 icon-inline">
+                                    <Fuel className="icon-sm text-green-700" aria-hidden="true" />
+                                    <span>{ride.fuelType}</span>
                                 </p>
                             </div>
                         )}

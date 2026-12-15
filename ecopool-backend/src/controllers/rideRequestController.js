@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import Ride from "../models/Ride.js";
 import RideRequest from "../models/RideRequest.js";
 import Notification from "../models/Notification.js";
-import { calculatePerPersonShare } from "../services/fuelService.js";
+import { calculatePerPersonShare, enrichRideWithFuelShare } from "../services/fuelService.js";
+import { getAcceptedPassengerCount, getAcceptedPassengerCountMap } from "./rideController.js";
 
 const hasRideDeparted = (ride) => {
     if (!ride?.date || !ride?.time) return true;
@@ -144,7 +145,7 @@ export const getMyRideRequests = async (req, res, next) => {
         })
             .populate({
                 path: "ride",
-                select: "source destination date time vehicle availableSeats totalSeats status publisher",
+                select: "source destination date time vehicle availableSeats totalSeats status publisher totalFuelCostEstimate fuelCostPerPerson fuelCostEstimate distanceKm fuelPricePerLitre fuelPriceLocation",
                 populate: {
                     path: "publisher",
                     select: "fullName"
@@ -152,10 +153,26 @@ export const getMyRideRequests = async (req, res, next) => {
             })
             .sort({ requestedAt: -1 });
 
+        const rideIds = requests
+            .map((reqItem) => reqItem.ride?._id)
+            .filter(Boolean);
+
+        const acceptedCountMap = await getAcceptedPassengerCountMap(rideIds);
+
+        const enrichedRequests = requests.map((reqItem) => {
+            const reqObj = reqItem.toObject();
+            if (reqObj.ride) {
+                const acceptedCount =
+                    acceptedCountMap.get(reqObj.ride._id.toString()) || 0;
+                reqObj.ride = enrichRideWithFuelShare(reqObj.ride, acceptedCount);
+            }
+            return reqObj;
+        });
+
         return res.status(200).json({
             success: true,
-            count: requests.length,
-            requests
+            count: enrichedRequests.length,
+            requests: enrichedRequests
         });
 
     } catch (error) {
@@ -319,19 +336,24 @@ export const respondToRideRequest = async (req, res, next) => {
             await request.save({ session });
 
             if (action === "ACCEPT") {
-                const acceptedCount = await RideRequest.countDocuments({
-                    ride: ride._id,
-                    status: "ACCEPTED"
-                }).session(session);
+                const acceptedCount = await getAcceptedPassengerCount(
+                    ride._id,
+                    session
+                );
 
                 const updatedRideDoc = await Ride.findById(ride._id).session(session);
+                const totalCost =
+                    updatedRideDoc?.totalFuelCostEstimate ??
+                    updatedRideDoc?.fuelCostEstimate;
+
                 if (
                     updatedRideDoc &&
-                    updatedRideDoc.totalFuelCostEstimate !== null &&
-                    updatedRideDoc.totalFuelCostEstimate !== undefined
+                    totalCost !== null &&
+                    totalCost !== undefined
                 ) {
+                    updatedRideDoc.totalFuelCostEstimate = totalCost;
                     updatedRideDoc.fuelCostPerPerson = calculatePerPersonShare(
-                        updatedRideDoc.totalFuelCostEstimate,
+                        totalCost,
                         acceptedCount
                     );
                     await updatedRideDoc.save({ session });
@@ -471,29 +493,30 @@ export const cancelRideRequest = async (req, res, next) => {
             await request.save({ session });
 
             // Update per-person fuel estimate when an accepted passenger cancels
-            if (
-                wasAccepted &&
-                ride &&
-                ride.totalFuelCostEstimate !== null &&
-                ride.totalFuelCostEstimate !== undefined
-            ) {
-                const remainingAcceptedCount = await RideRequest.countDocuments({
-                    ride: ride._id,
-                    status: "ACCEPTED"
-                }).session(session);
+            if (wasAccepted && ride) {
+                const totalCost =
+                    ride.totalFuelCostEstimate ?? ride.fuelCostEstimate;
 
-                await Ride.updateOne(
-                    { _id: ride._id },
-                    {
-                        $set: {
-                            fuelCostPerPerson: calculatePerPersonShare(
-                                ride.totalFuelCostEstimate,
-                                remainingAcceptedCount
-                            )
-                        }
-                    },
-                    { session }
-                );
+                if (totalCost !== null && totalCost !== undefined) {
+                    const remainingAcceptedCount = await getAcceptedPassengerCount(
+                        ride._id,
+                        session
+                    );
+
+                    await Ride.updateOne(
+                        { _id: ride._id },
+                        {
+                            $set: {
+                                totalFuelCostEstimate: totalCost,
+                                fuelCostPerPerson: calculatePerPersonShare(
+                                    totalCost,
+                                    remainingAcceptedCount
+                                )
+                            }
+                        },
+                        { session }
+                    );
+                }
             }
 
             // 6. Notify the ride host

@@ -2,6 +2,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import {
+    Bell,
+    Ban,
+    CarFront,
+    CheckCircle,
+    XCircle,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
@@ -376,8 +383,9 @@ const Notifications = () => {
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
 
                     <div>
-                        <h1 className="text-3xl font-bold text-gray-800">
-                            Notifications 🔔
+                        <h1 className="text-3xl font-bold text-gray-800 icon-inline">
+                            <Bell className="icon-lg text-green-700" aria-hidden="true" />
+                            <span>Notifications</span>
                         </h1>
 
                         <p className="text-gray-500 mt-2">
@@ -436,15 +444,17 @@ const Notifications = () => {
 
                                         <div className="flex gap-4">
 
-                                            <div className="text-2xl">
-                                                {notification.type === "REQUEST_ACCEPTED"
-                                                    ? "✅"
-                                                    : notification.type === "REQUEST_REJECTED"
-                                                    ? "❌"
-                                                    : notification.type === "RIDE_CANCELLED" ||
-                                                      isCancelledRequestNotification(notification)
-                                                    ? "🚫"
-                                                    : "🚗"}
+                                            <div className="pt-0.5" aria-hidden="true">
+                                                {notification.type === "REQUEST_ACCEPTED" ? (
+                                                    <CheckCircle className="icon-lg text-green-600" />
+                                                ) : notification.type === "REQUEST_REJECTED" ? (
+                                                    <XCircle className="icon-lg text-red-600" />
+                                                ) : notification.type === "RIDE_CANCELLED" ||
+                                                  isCancelledRequestNotification(notification) ? (
+                                                    <Ban className="icon-lg text-gray-600" />
+                                                ) : (
+                                                    <CarFront className="icon-lg text-green-700" />
+                                                )}
                                             </div>
 
                                             <div>
@@ -525,7 +535,9 @@ const Notifications = () => {
                         </div>
                     ) : (
                         <div className="text-center py-16">
-                            <span className="text-5xl">🔔</span>
+                            <div className="flex justify-center">
+                                <Bell className="icon-xl text-green-700" aria-hidden="true" />
+                            </div>
 
                             <h2 className="text-xl font-bold text-gray-800 mt-4">
                                 No Notifications

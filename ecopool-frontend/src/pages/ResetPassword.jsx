@@ -1,13 +1,23 @@
 
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
+import {
+    AlertCircle,
+    ArrowLeft,
+    CheckCircle,
+    Eye,
+    EyeOff,
+    Lock,
+    Zap,
+} from "lucide-react";
 
 const API_URL = "http://localhost:8000";
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
-    const token = searchParams.get("token");
+    const navigate = useNavigate();
+    const token = searchParams.get("token")?.trim() || "";
 
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
@@ -54,12 +64,19 @@ export default function ResetPassword() {
                 }
             );
 
-            setSuccessMessage(
+            const successMsg =
                 response.data.message ||
-                "Your password has been updated successfully."
-            );
+                "Password reset successful! You can now log in with your new password.";
+            setSuccessMessage(successMsg);
             setSuccess(true);
         } catch (err) {
+            if (!err.response) {
+                setError(
+                    "Unable to connect to the server. Please check your internet connection and try again."
+                );
+                return;
+            }
+
             const responseData = err.response?.data;
 
             if (responseData?.errors?.length) {
@@ -77,6 +94,23 @@ export default function ResetPassword() {
         }
     };
 
+    useEffect(() => {
+        if (!success) return;
+
+        const redirectTimer = setTimeout(() => {
+            navigate("/login", {
+                replace: true,
+                state: {
+                    successMessage:
+                        successMessage ||
+                        "Password reset successful! You can now log in with your new password."
+                }
+            });
+        }, 1800);
+
+        return () => clearTimeout(redirectTimer);
+    }, [success, successMessage, navigate]);
+
     return (
         <div className="min-h-screen flex items-center justify-center bg-[#effcf4] px-4 py-12">
 
@@ -85,17 +119,7 @@ export default function ResetPassword() {
                 {/* Logo */}
                 <Link to="/" className="mb-10 flex items-center justify-center gap-2">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#00a843] text-white">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="27"
-                            height="27"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                        >
-                            <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-                        </svg>
+                        <Zap className="icon-lg" aria-hidden="true" />
                     </div>
 
                     <span className="text-3xl font-bold text-[#111827]">
@@ -105,21 +129,8 @@ export default function ResetPassword() {
 
                 {/* Heading */}
                 <div className="text-center">
-                    <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[#e8f9ee]">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="38"
-                            height="38"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="#00a843"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <rect x="3" y="11" width="18" height="10" rx="2" />
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </svg>
+                    <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[#e8f9ee] text-[#00a843]">
+                        <Lock className="icon-xl" aria-hidden="true" />
                     </div>
 
                     <h1 className="text-3xl font-bold text-[#111827]">
@@ -131,17 +142,42 @@ export default function ResetPassword() {
                     </p>
                 </div>
 
-                {!success ? (
+                {!token && !success ? (
+                    <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-6 text-center" role="alert">
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600">
+                            <AlertCircle className="icon-lg" aria-hidden="true" />
+                        </div>
+
+                        <h2 className="font-semibold text-red-800">
+                            Invalid Password Reset Link
+                        </h2>
+
+                        <p className="mt-2 text-sm text-red-700">
+                            This reset link is missing a valid token. Please request a new password reset email.
+                        </p>
+
+                        <Link
+                            to="/forgot-password"
+                            className="mt-5 inline-block rounded-full bg-[#00a843] px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#008f39]"
+                        >
+                            Request New Reset Link
+                        </Link>
+                    </div>
+                ) : !success ? (
                     <form onSubmit={handleSubmit} className="mt-8 space-y-6">
 
                         {/* New Password */}
                         <div>
-                            <label className="mb-2 block font-semibold text-[#111827]">
+                            <label
+                                htmlFor="newPassword"
+                                className="mb-2 block font-semibold text-[#111827]"
+                            >
                                 New Password *
                             </label>
 
                             <div className="flex items-center rounded-xl border border-gray-300 px-4 focus-within:border-[#00a843] focus-within:ring-2 focus-within:ring-[#00a843]/10">
                                 <input
+                                    id="newPassword"
                                     type={showPassword ? "text" : "password"}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
@@ -153,9 +189,15 @@ export default function ResetPassword() {
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="text-sm font-medium text-[#008b4a]"
+                                    aria-label={showPassword ? "Hide new password" : "Show new password"}
+                                    title={showPassword ? "Hide new password" : "Show new password"}
+                                    className="icon-btn text-gray-500 hover:text-[#008b4a]"
                                 >
-                                    {showPassword ? "Hide" : "Show"}
+                                    {showPassword ? (
+                                        <EyeOff className="icon-md" aria-hidden="true" />
+                                    ) : (
+                                        <Eye className="icon-md" aria-hidden="true" />
+                                    )}
                                 </button>
                             </div>
 
@@ -166,12 +208,16 @@ export default function ResetPassword() {
 
                         {/* Confirm Password */}
                         <div>
-                            <label className="mb-2 block font-semibold text-[#111827]">
+                            <label
+                                htmlFor="confirmNewPassword"
+                                className="mb-2 block font-semibold text-[#111827]"
+                            >
                                 Confirm New Password *
                             </label>
 
                             <div className="flex items-center rounded-xl border border-gray-300 px-4 focus-within:border-[#00a843] focus-within:ring-2 focus-within:ring-[#00a843]/10">
                                 <input
+                                    id="confirmNewPassword"
                                     type={showConfirmPassword ? "text" : "password"}
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
@@ -183,17 +229,24 @@ export default function ResetPassword() {
                                 <button
                                     type="button"
                                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                    className="text-sm font-medium text-[#008b4a]"
+                                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                                    title={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                                    className="icon-btn text-gray-500 hover:text-[#008b4a]"
                                 >
-                                    {showConfirmPassword ? "Hide" : "Show"}
+                                    {showConfirmPassword ? (
+                                        <EyeOff className="icon-md" aria-hidden="true" />
+                                    ) : (
+                                        <Eye className="icon-md" aria-hidden="true" />
+                                    )}
                                 </button>
                             </div>
                         </div>
 
                         {/* Error */}
                         {error && (
-                            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600" role="alert">
-                                {error}
+                            <p className="icon-inline w-full rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600" role="alert">
+                                <AlertCircle className="icon-sm flex-shrink-0" aria-hidden="true" />
+                                <span>{error}</span>
                             </p>
                         )}
 
@@ -209,8 +262,8 @@ export default function ResetPassword() {
                     </form>
                 ) : (
                     <div className="mt-8 rounded-xl border border-green-200 bg-green-50 p-5 text-center">
-                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
-                            ✓
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-[#00a843]">
+                            <CheckCircle className="icon-lg" aria-hidden="true" />
                         </div>
 
                         <h2 className="font-semibold text-green-800">
@@ -218,14 +271,19 @@ export default function ResetPassword() {
                         </h2>
 
                         <p className="mt-2 text-sm text-green-700">
-                            {successMessage || "Your password has been updated. You can now log in with your new password."}
+                            {successMessage || "Your password has been updated. Redirecting to login..."}
                         </p>
 
                         <Link
                             to="/login"
+                            state={{
+                                successMessage:
+                                    successMessage ||
+                                    "Password reset successful! You can now log in with your new password."
+                            }}
                             className="mt-5 inline-block font-semibold text-[#008b4a] hover:underline"
                         >
-                            Continue to Login →
+                            Continue to Login
                         </Link>
                     </div>
                 )}
@@ -234,9 +292,10 @@ export default function ResetPassword() {
                     <div className="mt-8 text-center">
                         <Link
                             to="/login"
-                            className="font-semibold text-[#008b4a] hover:underline"
+                            className="icon-inline font-semibold text-[#008b4a] hover:underline"
                         >
-                            ← Back to Login
+                            <ArrowLeft className="icon-sm" aria-hidden="true" />
+                            <span>Back to Login</span>
                         </Link>
                     </div>
                 )}

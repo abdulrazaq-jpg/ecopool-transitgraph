@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
@@ -45,6 +46,18 @@ export default function Profile() {
     const [changingPassword, setChangingPassword] = useState(false);
     const [passwordMessage, setPasswordMessage] = useState("");
     const [passwordError, setPasswordError] = useState("");
+    const [showPasswords, setShowPasswords] = useState({
+        current: false,
+        new: false,
+        confirm: false,
+    });
+
+    const togglePasswordVisibility = (field) => {
+        setShowPasswords((prev) => ({
+            ...prev,
+            [field]: !prev[field],
+        }));
+    };
 
     // ==========================================
     // DRIVING LICENSE STATE
@@ -430,6 +443,11 @@ export default function Profile() {
                     currentPassword: "",
                     newPassword: "",
                     confirmPassword: "",
+                });
+                setShowPasswords({
+                    current: false,
+                    new: false,
+                    confirm: false,
                 });
             }
         } catch (err) {
@@ -1011,48 +1029,105 @@ export default function Profile() {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
 
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                <label
+                                    htmlFor="currentPassword"
+                                    className="block text-sm font-semibold text-gray-700 mb-2"
+                                >
                                     Current Password
                                 </label>
 
-                                <input
-                                    type="password"
-                                    name="currentPassword"
-                                    value={passwordForm.currentPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder="Enter current password"
-                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                                />
+                                <div className="relative">
+                                    <input
+                                        id="currentPassword"
+                                        type={showPasswords.current ? "text" : "password"}
+                                        name="currentPassword"
+                                        value={passwordForm.currentPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="Enter current password"
+                                        className="w-full px-4 py-3 pr-11 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => togglePasswordVisibility("current")}
+                                        aria-label={showPasswords.current ? "Hide current password" : "Show current password"}
+                                        title={showPasswords.current ? "Hide current password" : "Show current password"}
+                                        className="icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-700"
+                                    >
+                                        {showPasswords.current ? (
+                                            <EyeOff className="icon-md" aria-hidden="true" />
+                                        ) : (
+                                            <Eye className="icon-md" aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                <label
+                                    htmlFor="newPassword"
+                                    className="block text-sm font-semibold text-gray-700 mb-2"
+                                >
                                     New Password
                                 </label>
 
-                                <input
-                                    type="password"
-                                    name="newPassword"
-                                    value={passwordForm.newPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder="At least 8 characters"
-                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                                />
+                                <div className="relative">
+                                    <input
+                                        id="newPassword"
+                                        type={showPasswords.new ? "text" : "password"}
+                                        name="newPassword"
+                                        value={passwordForm.newPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="At least 8 characters"
+                                        className="w-full px-4 py-3 pr-11 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => togglePasswordVisibility("new")}
+                                        aria-label={showPasswords.new ? "Hide new password" : "Show new password"}
+                                        title={showPasswords.new ? "Hide new password" : "Show new password"}
+                                        className="icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-700"
+                                    >
+                                        {showPasswords.new ? (
+                                            <EyeOff className="icon-md" aria-hidden="true" />
+                                        ) : (
+                                            <Eye className="icon-md" aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                <label
+                                    htmlFor="confirmPassword"
+                                    className="block text-sm font-semibold text-gray-700 mb-2"
+                                >
                                     Confirm New Password
                                 </label>
 
-                                <input
-                                    type="password"
-                                    name="confirmPassword"
-                                    value={passwordForm.confirmPassword}
-                                    onChange={handlePasswordChange}
-                                    placeholder="Re-enter new password"
-                                    className="w-full px-4 py-3 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
-                                />
+                                <div className="relative">
+                                    <input
+                                        id="confirmPassword"
+                                        type={showPasswords.confirm ? "text" : "password"}
+                                        name="confirmPassword"
+                                        value={passwordForm.confirmPassword}
+                                        onChange={handlePasswordChange}
+                                        placeholder="Re-enter new password"
+                                        className="w-full px-4 py-3 pr-11 rounded-xl border border-gray-300 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => togglePasswordVisibility("confirm")}
+                                        aria-label={showPasswords.confirm ? "Hide confirm password" : "Show confirm password"}
+                                        title={showPasswords.confirm ? "Hide confirm password" : "Show confirm password"}
+                                        className="icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-700"
+                                    >
+                                        {showPasswords.confirm ? (
+                                            <EyeOff className="icon-md" aria-hidden="true" />
+                                        ) : (
+                                            <Eye className="icon-md" aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
                             </div>
 
                         </div>
@@ -1075,7 +1150,7 @@ export default function Profile() {
                                 disabled={changingPassword}
                                 className="w-full sm:w-auto px-7 py-3 rounded-xl bg-green-700 text-white font-semibold hover:bg-green-800 transition disabled:bg-gray-400"
                             >
-                                {changingPassword ? "Updating Password..." : "Update Password"}
+                                {changingPassword ? "Changing Password..." : "Change Password"}
                             </button>
                         </div>
 

@@ -12,8 +12,50 @@ import {
     resolveVehicleMileage,
     getFuelPrice,
     calculateFuelCosts,
-    calculatePerPersonShare
+    calculatePerPersonShare,
+    enrichRideWithFuelShare
 } from "../services/fuelService.js";
+
+export const getAcceptedPassengerCount = async (rideId, session = null) => {
+    const query = RideRequest.distinct("passenger", {
+        ride: rideId,
+        status: "ACCEPTED"
+    });
+    if (session) {
+        query.session(session);
+    }
+    const passengers = await query;
+    return passengers.length;
+};
+
+export const getAcceptedPassengerCountMap = async (rideIds) => {
+    if (!rideIds || rideIds.length === 0) {
+        return new Map();
+    }
+
+    const rows = await RideRequest.aggregate([
+        {
+            $match: {
+                ride: { $in: rideIds },
+                status: "ACCEPTED"
+            }
+        },
+        {
+            $group: {
+                _id: "$ride",
+                acceptedPassengers: { $addToSet: "$passenger" }
+            }
+        },
+        {
+            $project: {
+                _id: 1,
+                acceptedCount: { $size: "$acceptedPassengers" }
+            }
+        }
+    ]);
+
+    return new Map(rows.map((row) => [row._id.toString(), row.acceptedCount]));
+};
 
 const inferVehicleType = (vehicle, vehicleType) => {
     if (vehicleType !== undefined && vehicleType !== null && vehicleType !== "") {
@@ -78,7 +120,8 @@ export const estimateFuelCostController = async (req, res, next) => {
             vehicle,
             vehicleType,
             fuelType,
-            vehicleMileage
+            vehicleMileage,
+            rideId
         } = req.body;
 
         const resolvedVehicleType = inferVehicleType(vehicle, vehicleType);
@@ -111,11 +154,16 @@ export const estimateFuelCostController = async (req, res, next) => {
             state: route.sourceLocation?.state
         });
 
+        const acceptedPassengerCount =
+            rideId && mongoose.Types.ObjectId.isValid(rideId)
+                ? await getAcceptedPassengerCount(rideId)
+                : 0;
+
         const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
             distanceKm: route.distanceKm,
             vehicleMileage: resolvedMileage,
             fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
-            acceptedPassengerCount: 0
+            acceptedPassengerCount
         });
 
         return res.status(200).json({
@@ -255,11 +303,16 @@ export const createRide = async (req, res, next) => {
             state: route.sourceLocation?.state
         });
 
+        const acceptedPassengerCount =
+            rideId && mongoose.Types.ObjectId.isValid(rideId)
+                ? await getAcceptedPassengerCount(rideId)
+                : 0;
+
         const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
             distanceKm: route.distanceKm,
             vehicleMileage: resolvedMileage,
             fuelPricePerLitre: fuelSnapshot.fuelPricePerLitre,
-            acceptedPassengerCount: 0
+            acceptedPassengerCount
         });
 
         const ride = await Ride.create({
@@ -441,10 +494,20 @@ export const searchRides = async (req, res, next) => {
             return departureDateTime > now;
         });
 
+        const acceptedCountMap = await getAcceptedPassengerCountMap(
+            rides.map((ride) => ride._id)
+        );
+        const enrichedRides = rides.map((ride) =>
+            enrichRideWithFuelShare(
+                ride,
+                acceptedCountMap.get(ride._id.toString()) || 0
+            )
+        );
+
         return res.status(200).json({
             success: true,
-            count: rides.length,
-            rides
+            count: enrichedRides.length,
+            rides: enrichedRides
         });
 
     } catch (error) {
@@ -485,10 +548,20 @@ export const getAvailableRides = async (req, res, next) => {
             return departureDateTime > now;
         });
 
+        const acceptedCountMap = await getAcceptedPassengerCountMap(
+            rides.map((ride) => ride._id)
+        );
+        const enrichedRides = rides.map((ride) =>
+            enrichRideWithFuelShare(
+                ride,
+                acceptedCountMap.get(ride._id.toString()) || 0
+            )
+        );
+
         return res.status(200).json({
             success: true,
-            count: rides.length,
-            rides
+            count: enrichedRides.length,
+            rides: enrichedRides
         });
 
     } catch (error) {
@@ -522,9 +595,12 @@ export const getRideById = async (req, res, next) => {
             });
         }
 
+        const acceptedPassengerCount = await getAcceptedPassengerCount(ride._id);
+        const enrichedRide = enrichRideWithFuelShare(ride, acceptedPassengerCount);
+
         return res.status(200).json({
             success: true,
-            ride
+            ride: enrichedRide
         });
 
     } catch (error) {
@@ -567,6 +643,15 @@ export const getMyPublishedRides = async (req, res, next) => {
                                 0
                             ]
                         }
+                    },
+                    acceptedPassengers: {
+                        $addToSet: {
+                            $cond: [
+                                { $eq: ["$status", "ACCEPTED"] },
+                                "$passenger",
+                                "$$REMOVE"
+                            ]
+                        }
                     }
                 }
             }
@@ -581,9 +666,10 @@ export const getMyPublishedRides = async (req, res, next) => {
 
         const ridesWithCounts = rides.map((ride) => {
             const counts = countMap.get(ride._id.toString());
+            const acceptedCount = counts?.acceptedPassengers?.length || 0;
 
             return {
-                ...ride.toObject(),
+                ...enrichRideWithFuelShare(ride, acceptedCount),
                 requestCount: counts?.totalRequests || 0,
                 pendingRequestCount: counts?.pendingRequests || 0
             };
@@ -831,10 +917,7 @@ export const updateRide = async (req, res, next) => {
             ride.totalFuelCostEstimate === null ||
             ride.totalFuelCostEstimate === undefined;
 
-        const acceptedPassengerCount = await RideRequest.countDocuments({
-            ride: ride._id,
-            status: "ACCEPTED"
-        });
+        const acceptedPassengerCount = await getAcceptedPassengerCount(ride._id);
 
         let routeResult = null;
 
@@ -884,11 +967,21 @@ export const updateRide = async (req, res, next) => {
             ride.fuelCostPerPerson = fuelCostPerPerson;
             ride.fuelCostEstimate = totalFuelCostEstimate;
         } else {
+            const hasManualFuelCost =
+                fuelCostEstimate !== undefined &&
+                fuelCostEstimate !== null &&
+                fuelCostEstimate !== "";
+
+            const nextTotalFuelCost = hasManualFuelCost
+                ? Number(fuelCost.toFixed(2))
+                : (ride.totalFuelCostEstimate ?? ride.fuelCostEstimate ?? fuelCost);
+
+            ride.totalFuelCostEstimate = nextTotalFuelCost;
             ride.fuelCostPerPerson = calculatePerPersonShare(
-                ride.totalFuelCostEstimate,
+                nextTotalFuelCost,
                 acceptedPassengerCount
             );
-            ride.fuelCostEstimate = ride.totalFuelCostEstimate ?? fuelCost;
+            ride.fuelCostEstimate = nextTotalFuelCost;
         }
 
         ride.source = trimmedSource;
@@ -1015,12 +1108,13 @@ export const cancelRide = async (req, res, next) => {
 
             ride.status = "CANCELLED";
 
+            const totalCost = ride.totalFuelCostEstimate ?? ride.fuelCostEstimate;
             if (
-                ride.totalFuelCostEstimate !== null &&
-                ride.totalFuelCostEstimate !== undefined
+                totalCost !== null &&
+                totalCost !== undefined
             ) {
                 ride.fuelCostPerPerson = calculatePerPersonShare(
-                    ride.totalFuelCostEstimate,
+                    totalCost,
                     0
                 );
             }

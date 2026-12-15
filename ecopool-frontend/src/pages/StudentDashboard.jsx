@@ -2,6 +2,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import {
+  Bell,
+  Bike,
+  CalendarDays,
+  CarFront,
+  ClipboardList,
+  Clock,
+  Route,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
@@ -75,6 +84,7 @@ const mapRide = (ride) => ({
   time: ride.time,
   host: ride.publisher?.fullName || "",
   seats: ride.availableSeats,
+  vehicle: ride.vehicle,
 });
 
 const RideCard = ({ ride }) => (
@@ -87,12 +97,24 @@ const RideCard = ({ ride }) => (
         </h3>
       </div>
 
-      <span className="text-green-700 text-xl">🚗</span>
+      <span className="text-green-700" aria-hidden="true">
+        {ride.vehicle === "Bike" ? (
+          <Bike className="icon-md" />
+        ) : (
+          <CarFront className="icon-md" />
+        )}
+      </span>
     </div>
 
     <div className="grid grid-cols-2 gap-3 mt-4 text-sm text-gray-600">
-      <p>📅 {ride.date}</p>
-      <p>🕒 {ride.time}</p>
+      <p className="icon-inline">
+        <CalendarDays className="icon-sm text-green-700" aria-hidden="true" />
+        <span>{ride.date}</span>
+      </p>
+      <p className="icon-inline">
+        <Clock className="icon-sm text-green-700" aria-hidden="true" />
+        <span>{ride.time}</span>
+      </p>
     </div>
 
     {ride.host && (
@@ -272,12 +294,18 @@ const StudentDashboard = () => {
         <div className="flex items-center gap-5">
           <Link
             to="/notifications"
-            className="relative text-gray-600 hover:text-green-700"
+            aria-label={
+              unreadNotifications > 0
+                ? `Notifications (${unreadNotifications} unread)`
+                : "Notifications"
+            }
+            title="Notifications"
+            className="icon-btn relative text-gray-600 hover:text-green-700 hover:bg-green-50"
           >
-            🔔
+            <Bell className="icon-md" aria-hidden="true" />
 
             {unreadNotifications > 0 && (
-              <span className="absolute -top-2 -right-3 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
                 {unreadNotifications}
               </span>
             )}
@@ -320,7 +348,7 @@ const StudentDashboard = () => {
             </p>
 
             <h1 className="text-3xl font-bold text-gray-800 mt-2">
-              Welcome, {studentName}! 👋
+              Welcome, {studentName}!
             </h1>
 
             <p className="text-gray-500 mt-2">
@@ -363,38 +391,44 @@ const StudentDashboard = () => {
             {
               label: "Available Rides",
               value: availableRides.length,
-              icon: "🚗",
+              Icon: CarFront,
             },
             {
               label: "My Published Rides",
               value: publishedRides.length,
-              icon: "🛣️",
+              Icon: Route,
             },
             {
               label: "My Requests",
               value: submittedRequests.length,
-              icon: "📋",
+              Icon: ClipboardList,
             },
             {
               label: "Unread Notifications",
               value: unreadNotifications,
-              icon: "🔔",
+              Icon: Bell,
             },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className="bg-white rounded-xl p-5 shadow-sm"
-            >
-              <div className="flex justify-between items-center">
-                <p className="text-sm text-gray-500">{item.label}</p>
-                <span className="text-2xl">{item.icon}</span>
-              </div>
+          ].map((item) => {
+            const StatIcon = item.Icon;
+            return (
+              <div
+                key={item.label}
+                className="bg-white rounded-xl p-5 shadow-sm"
+              >
+                <div className="flex justify-between items-center">
+                  <p className="text-sm text-gray-500">{item.label}</p>
+                  <StatIcon
+                    className="icon-lg text-green-700"
+                    aria-hidden="true"
+                  />
+                </div>
 
-              <h2 className="text-3xl font-bold text-green-700 mt-3">
-                {item.value}
-              </h2>
-            </div>
-          ))}
+                <h2 className="text-3xl font-bold text-green-700 mt-3">
+                  {item.value}
+                </h2>
+              </div>
+            );
+          })}
         </section>
 
         {/* Available Rides */}
@@ -538,7 +572,10 @@ const StudentDashboard = () => {
                       {ride.role}
                     </span>
 
-                    <span>📅</span>
+                    <CalendarDays
+                      className="icon-md text-green-700"
+                      aria-hidden="true"
+                    />
                   </div>
 
                   <h3 className="font-bold text-gray-800 mt-3">

@@ -22,6 +22,7 @@ import {
 import validate from "../middleware/validationMiddleware.js";
 import authMiddleware from "../middleware/authMiddleware.js";
 import upload from "../middleware/uploadMiddleware.js";
+import { forgotPasswordRateLimiter } from "../middleware/rateLimitMiddleware.js";
 
 const router = express.Router();
 
@@ -44,6 +45,7 @@ router.post(
 // Forgot password route
 router.post(
     "/forgot-password",
+    forgotPasswordRateLimiter,
     forgotPasswordValidator,
     validate,
     forgotPassword

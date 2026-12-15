@@ -456,12 +456,34 @@ function MyRideRequests() {
                     </div>
                   </div>
 
-                  {/* Vehicle */}
-                  <div className="flex justify-between items-center mb-5 text-sm">
-                    <span className="text-gray-500">Vehicle Type</span>
-                    <span className="font-semibold">
-                      {ride?.vehicle || "Not available"}
-                    </span>
+                  {/* Vehicle & Fuel Cost */}
+                  <div className="space-y-2 mb-5 text-sm">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-500">Vehicle Type</span>
+                      <span className="font-semibold">
+                        {ride?.vehicle || "Not available"}
+                      </span>
+                    </div>
+
+                    {(ride?.totalFuelCostEstimate ?? ride?.fuelCostEstimate) !== null &&
+                      (ride?.totalFuelCostEstimate ?? ride?.fuelCostEstimate) !== undefined && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-gray-500">Approx. Total Fuel Cost</span>
+                        <span className="font-semibold text-gray-800">
+                          ₹{Number(ride.totalFuelCostEstimate ?? ride.fuelCostEstimate).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
+
+                    {ride?.fuelCostPerPerson !== null &&
+                      ride?.fuelCostPerPerson !== undefined && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-gray-500">Approx. Cost Per Person</span>
+                        <span className="font-semibold text-green-700">
+                          ₹{Number(ride.fuelCostPerPerson).toFixed(2)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Actions */}

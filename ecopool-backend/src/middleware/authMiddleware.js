@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
+import User from "../models/User.js";
 
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
     try {
         // 1. Get the Authorization header
         const authHeader = req.headers.authorization;
@@ -19,10 +20,32 @@ const authMiddleware = (req, res, next) => {
         // 4. Verify the token
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-        // 5. Attach the decoded user information to the request
+        // 5. Verify user still exists and session has not been invalidated (e.g. after password reset)
+        const user = await User.findById(decoded.userId).select("+tokenVersion");
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "User no longer exists. Please log in again."
+            });
+        }
+
+        const currentTokenVersion = user.tokenVersion ?? 0;
+        const isTokenInvalidated =
+            decoded.tokenVersion !== undefined
+                ? decoded.tokenVersion !== currentTokenVersion
+                : currentTokenVersion > 0;
+
+        if (isTokenInvalidated) {
+            return res.status(401).json({
+                success: false,
+                message: "Your session has expired. Please log in again."
+            });
+        }
+
+        // 6. Attach the decoded user information to the request
         req.user = decoded;
 
-        // 6. Move to the next middleware or controller
+        // 7. Move to the next middleware or controller
         next();
 
     } catch (error) {

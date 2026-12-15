@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { AlertCircle, ArrowLeft, CheckCircle, Mail, Zap } from "lucide-react";
 
 const API_URL = "http://localhost:8000";
 
@@ -39,6 +40,13 @@ export default function ForgotPassword() {
                 "If an account exists with this email, password reset instructions have been sent."
             );
         } catch (err) {
+            if (!err.response) {
+                setError(
+                    "Unable to connect to the server. Please check your internet connection and try again."
+                );
+                return;
+            }
+
             const responseData = err.response?.data;
 
             if (responseData?.errors?.length) {
@@ -64,19 +72,7 @@ export default function ForgotPassword() {
                 {/* Logo */}
                 <Link to="/" className="mb-10 flex items-center justify-center gap-2">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#00a843] text-white">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="27"
-                            height="27"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-                        </svg>
+                        <Zap className="icon-lg" aria-hidden="true" />
                     </div>
 
                     <span className="text-3xl font-bold text-[#111827]">
@@ -85,22 +81,8 @@ export default function ForgotPassword() {
                 </Link>
 
                 {/* Icon */}
-                <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#e8f9ee]">
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="38"
-                        height="38"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="#00a843"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <rect x="3" y="5" width="18" height="14" rx="2" />
-                        <path d="m3 7 9 6 9-6" />
-                        <path d="M16 3h5" />
-                    </svg>
+                <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-[#e8f9ee] text-[#00a843]">
+                    <Mail className="icon-xl" aria-hidden="true" />
                 </div>
 
                 {/* Heading */}
@@ -128,19 +110,7 @@ export default function ForgotPassword() {
                             </label>
 
                             <div className="flex items-center rounded-xl border border-gray-300 px-4 transition focus-within:border-[#00a843] focus-within:ring-2 focus-within:ring-[#00a843]/10">
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="21"
-                                    height="21"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    className="text-gray-400"
-                                >
-                                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                                    <path d="m3 7 9 6 9-6" />
-                                </svg>
+                                <Mail className="icon-md text-gray-400" aria-hidden="true" />
 
                                 <input
                                     id="email"
@@ -155,7 +125,10 @@ export default function ForgotPassword() {
                         </div>
 
                         {error && (
-                            <p className="text-sm text-red-600">{error}</p>
+                            <p className="icon-inline rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600 w-full" role="alert">
+                                <AlertCircle className="icon-sm flex-shrink-0" aria-hidden="true" />
+                                <span>{error}</span>
+                            </p>
                         )}
 
                         <button
@@ -168,18 +141,8 @@ export default function ForgotPassword() {
                     </form>
                 ) : (
                     <div className="mt-8 rounded-xl border border-green-200 bg-green-50 p-5 text-center">
-                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="26"
-                                height="26"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="#00a843"
-                                strokeWidth="2"
-                            >
-                                <path d="m5 12 4 4L19 6" />
-                            </svg>
+                        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-[#00a843]">
+                            <CheckCircle className="icon-lg" aria-hidden="true" />
                         </div>
 
                         <p className="font-semibold text-green-800">
@@ -196,9 +159,10 @@ export default function ForgotPassword() {
                 <div className="mt-8 text-center">
                     <Link
                         to="/login"
-                        className="font-semibold text-[#008b4a] hover:underline"
+                        className="icon-inline font-semibold text-[#008b4a] hover:underline"
                     >
-                        ← Back to Login
+                        <ArrowLeft className="icon-sm" aria-hidden="true" />
+                        <span>Back to Login</span>
                     </Link>
                 </div>
 

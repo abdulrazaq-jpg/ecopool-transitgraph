@@ -5,6 +5,10 @@ import crypto from "crypto";
 import { Readable } from "stream";
 import { fileTypeFromBuffer } from "file-type";
 import cloudinary from "../config/cloudinary.js";
+import {
+    sendPasswordResetEmail,
+    getFrontendBaseUrl
+} from "../services/emailService.js";
 
 import students from "../data/students.js";
 import faculty from "../data/faculty.js";
@@ -173,7 +177,7 @@ export const loginUser = async (req, res, next) => {
         // 1. Find user by institutional ID and retrieve password
         const user = await User.findOne({
             institutionalId: normalizedId
-        }).select("+password");
+        }).select("+password +tokenVersion");
 
         if (!user) {
             return res.status(401).json({
@@ -197,7 +201,10 @@ export const loginUser = async (req, res, next) => {
 
         // 3. Generate JWT
         const token = jwt.sign(
-            { userId: user._id },
+            {
+                userId: user._id,
+                tokenVersion: user.tokenVersion ?? 0
+            },
             process.env.JWT_SECRET,
             { expiresIn: "1d" }
         );
@@ -427,10 +434,25 @@ export const forgotPassword = async (req, res, next) => {
             user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
             await user.save();
 
-            if (process.env.NODE_ENV !== "production") {
-                console.info(
-                    `[DEV] Password reset link for ${normalizedEmail}: http://localhost:5173/reset-password?token=${rawToken}`
-                );
+            const resetUrl = `${getFrontendBaseUrl()}/reset-password?token=${rawToken}`;
+
+            try {
+                await sendPasswordResetEmail({
+                    to: user.email,
+                    fullName: user.fullName,
+                    resetUrl
+                });
+            } catch (emailError) {
+                user.resetPasswordToken = null;
+                user.resetPasswordExpires = null;
+                await user.save();
+
+                return res.status(emailError.statusCode || 503).json({
+                    success: false,
+                    message:
+                        emailError.message ||
+                        "Unable to send password reset email right now. Please try again later."
+                });
             }
         }
 
@@ -459,20 +481,31 @@ export const resetPassword = async (req, res, next) => {
             .digest("hex");
 
         const user = await User.findOne({
-            resetPasswordToken: hashedToken,
-            resetPasswordExpires: { $gt: new Date() }
-        }).select("+password +resetPasswordToken +resetPasswordExpires");
+            resetPasswordToken: hashedToken
+        }).select("+password +resetPasswordToken +resetPasswordExpires +tokenVersion");
 
         if (!user) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid or expired password reset link."
+                message: "Invalid or already-used password reset link."
+            });
+        }
+
+        if (!user.resetPasswordExpires || user.resetPasswordExpires <= new Date()) {
+            user.resetPasswordToken = null;
+            user.resetPasswordExpires = null;
+            await user.save();
+
+            return res.status(400).json({
+                success: false,
+                message: "This password reset link has expired. Please request a new one."
             });
         }
 
         user.password = await bcrypt.hash(password, 12);
         user.resetPasswordToken = null;
         user.resetPasswordExpires = null;
+        user.tokenVersion = (user.tokenVersion ?? 0) + 1;
         await user.save();
 
         return res.status(200).json({

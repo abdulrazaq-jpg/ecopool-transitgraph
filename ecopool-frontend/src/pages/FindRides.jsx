@@ -2,6 +2,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import {
+    Bike,
+    CalendarDays,
+    CarFront,
+    Clock,
+    Fuel,
+    Route,
+    Search,
+    Users,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const API_URL = "http://localhost:8000";
@@ -199,7 +209,7 @@ const FindRides = () => {
                     </p>
 
                     <h1 className="text-3xl md:text-4xl font-bold text-gray-800 mt-2">
-                        Find Your Ride 🚗
+                        Find Your Ride
                     </h1>
 
                     <p className="text-gray-500 mt-2">
@@ -408,8 +418,12 @@ const FindRides = () => {
                                             Available
                                         </span>
 
-                                        <span className="text-2xl">
-                                            {ride.vehicle === "Bike" ? "🏍️" : "🚗"}
+                                        <span className="text-green-700" aria-hidden="true">
+                                            {ride.vehicle === "Bike" ? (
+                                                <Bike className="icon-lg" />
+                                            ) : (
+                                                <CarFront className="icon-lg" />
+                                            )}
                                         </span>
 
                                     </div>
@@ -426,34 +440,56 @@ const FindRides = () => {
 
                                     <div className="space-y-3 text-sm text-gray-600">
 
-                                        <p>📅 {formatDate(ride.date)}</p>
+                                        <p className="icon-inline">
+                                            <CalendarDays className="icon-sm text-green-700" aria-hidden="true" />
+                                            <span>{formatDate(ride.date)}</span>
+                                        </p>
 
-                                        <p>🕒 {ride.time}</p>
+                                        <p className="icon-inline">
+                                            <Clock className="icon-sm text-green-700" aria-hidden="true" />
+                                            <span>{ride.time}</span>
+                                        </p>
 
-                                        <p>
-                                            💺 {ride.availableSeats} seats available
-                                            {" "} / {ride.totalSeats} total
+                                        <p className="icon-inline">
+                                            <Users className="icon-sm text-green-700" aria-hidden="true" />
+                                            <span>
+                                                {ride.availableSeats} seats available
+                                                {" "} / {ride.totalSeats} total
+                                            </span>
                                         </p>
 
                                         {ride.distanceKm !== null && ride.distanceKm !== undefined && (
-                                            <p>🛣️ Distance: {ride.distanceKm} km</p>
+                                            <p className="icon-inline">
+                                                <Route className="icon-sm text-green-700" aria-hidden="true" />
+                                                <span>Distance: {ride.distanceKm} km</span>
+                                            </p>
                                         )}
 
-                                        <p>
-                                            🚘 {ride.vehicle}
-                                            {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
-                                            {ride.fuelType ? ` · ${ride.fuelType}` : ""}
+                                        <p className="icon-inline">
+                                            {ride.vehicle === "Bike" ? (
+                                                <Bike className="icon-sm text-green-700" aria-hidden="true" />
+                                            ) : (
+                                                <CarFront className="icon-sm text-green-700" aria-hidden="true" />
+                                            )}
+                                            <span>
+                                                {ride.vehicle}
+                                                {ride.vehicleType ? ` (${ride.vehicleType})` : ""}
+                                                {ride.fuelType ? ` · ${ride.fuelType}` : ""}
+                                            </span>
                                         </p>
 
                                         {(ride.fuelCostPerPerson ?? ride.fuelCostEstimate) !== undefined && (
-                                            <p>
-                                                ⛽ Approx. fuel cost per person: ₹
-                                                {Number(
-                                                    ride.fuelCostPerPerson ?? ride.fuelCostEstimate
-                                                ).toLocaleString("en-IN", {
-                                                    minimumFractionDigits: 2,
-                                                    maximumFractionDigits: 2
-                                                })}
+                                            <p className="icon-inline">
+                                                <Fuel className="icon-sm text-green-700" aria-hidden="true" />
+                                                <span>
+                                                    Approx. fuel cost per person: ₹
+                                                    {Number(
+                                                        ride.fuelCostPerPerson ?? ride.fuelCostEstimate
+                                                    ).toLocaleString("en-IN", {
+                                                        minimumFractionDigits: 2,
+                                                        maximumFractionDigits: 2
+                                                    })}
+                                                </span>
                                             </p>
                                         )}
 
@@ -490,7 +526,9 @@ const FindRides = () => {
 
                         <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
 
-                            <span className="text-4xl">🔍</span>
+                            <div className="flex justify-center">
+                                <Search className="icon-xl text-green-700" aria-hidden="true" />
+                            </div>
 
                             <h3 className="text-xl font-bold text-gray-800 mt-4">
                                 No rides found matching your search.

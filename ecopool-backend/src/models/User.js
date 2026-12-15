@@ -75,12 +75,20 @@ const userSchema = new mongoose.Schema(
         resetPasswordToken: {
             type: String,
             default: null,
+            index: true,
+            sparse: true,
             select: false
         },
 
         resetPasswordExpires: {
             type: Date,
             default: null,
+            select: false
+        },
+
+        tokenVersion: {
+            type: Number,
+            default: 0,
             select: false
         }
     },

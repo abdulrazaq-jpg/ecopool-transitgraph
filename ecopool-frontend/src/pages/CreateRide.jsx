@@ -303,6 +303,7 @@ function CreateRide() {
           vehicleType: nextVehicleType,
           fuelType: nextFuelType,
           ...(nextMileage !== "" ? { vehicleMileage: Number(nextMileage) } : {}),
+          ...(isEditing && existingRide?._id ? { rideId: existingRide._id } : {}),
         },
         {
           headers: {

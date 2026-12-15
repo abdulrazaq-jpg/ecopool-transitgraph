@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 
@@ -17,6 +17,8 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
 
     const navigate = useNavigate();
+    const location = useLocation();
+    const resetSuccessMessage = location.state?.successMessage || "";
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -217,6 +219,15 @@ export default function Login() {
                         <p className="mt-3 text-lg text-[#64748b]">
                             Access your account and start carpooling
                         </p>
+
+                        {resetSuccessMessage && (
+                            <div
+                                className="mt-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800"
+                                role="status"
+                            >
+                                {resetSuccessMessage}
+                            </div>
+                        )}
 
                         <form onSubmit={handleSubmit} className="mt-10 space-y-7">
 
