@@ -3,8 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
-
-const API_URL = "http://localhost:8000";
+import { API_URL } from "../config/api";
 
 function MyRideRequests() {
   const navigate = useNavigate();

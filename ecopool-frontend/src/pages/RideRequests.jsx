@@ -2,8 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import axios from "axios";
-
-const API_URL = "http://localhost:8000";
+import { API_URL } from "../config/api";
 
 function RideRequests() {
     const location = useLocation();

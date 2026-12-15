@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import axios from "axios";
+import { API_URL } from "../config/api";
 
 const AuthContext = createContext();
 
@@ -79,7 +80,7 @@ export const AuthProvider = ({ children }) => {
             try {
 
                 const response = await axios.get(
-                    "http://localhost:8000/api/auth/me",
+                    `${API_URL}/api/auth/me`,
                     {
                         headers: {
                             Authorization: `Bearer ${token}`

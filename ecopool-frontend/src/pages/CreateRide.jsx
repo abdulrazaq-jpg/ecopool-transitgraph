@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
+import { API_URL } from "../config/api";
 
 function CreateRide() {
   const navigate = useNavigate();
@@ -16,8 +17,6 @@ function CreateRide() {
 
   const isEditing = location.state?.isEditing || false;
   const existingRide = location.state?.ride;
-
-  const API_URL = "http://localhost:8000";
 
   // Convert date into YYYY-MM-DD format
   const formatDate = (date) => {

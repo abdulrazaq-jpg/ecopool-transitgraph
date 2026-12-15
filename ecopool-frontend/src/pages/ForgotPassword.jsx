@@ -3,8 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { AlertCircle, ArrowLeft, CheckCircle, Mail, Zap } from "lucide-react";
-
-const API_URL = "http://localhost:8000";
+import { API_URL } from "../config/api";
 
 export default function ForgotPassword() {
     const [email, setEmail] = useState("");

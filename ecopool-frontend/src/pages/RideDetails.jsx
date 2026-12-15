@@ -15,8 +15,7 @@ import {
     Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-
-const API_URL = "http://localhost:8000";
+import { API_URL } from "../config/api";
 
 const RideDetails = () => {
     const { id } = useParams();

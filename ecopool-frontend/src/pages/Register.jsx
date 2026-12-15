@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { API_URL } from "../config/api";
 
 export default function Register() {
     const [error, setError] = useState("");
@@ -43,7 +44,7 @@ export default function Register() {
             setLoading(true);
 
             const response = await axios.post(
-                "http://localhost:8000/api/auth/register",
+                `${API_URL}/api/auth/register`,
                 registrationData
             );
 
