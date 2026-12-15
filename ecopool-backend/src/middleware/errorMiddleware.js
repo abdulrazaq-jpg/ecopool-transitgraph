@@ -23,7 +23,7 @@ const errorHandler = (err, req, res, next) => {
 
         if (err.code === "LIMIT_FILE_SIZE") {
             statusCode = 413;
-            message = "File size exceeds the maximum limit of 5 MB.";
+            message = "File size exceeds the maximum limit of 4 MB.";
         } else {
             statusCode = 400;
             message = "Invalid file upload.";

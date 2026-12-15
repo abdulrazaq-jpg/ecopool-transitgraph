@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 
+import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import licenseRoutes from "./routes/licenseRoutes.js";
 import rideRoutes from "./routes/rideRoutes.js";
@@ -12,9 +13,24 @@ import errorHandler from "./middleware/errorMiddleware.js";
 // Create Express application
 const app = express();
 
-// Allow requests from the React frontend
+// Allow requests from the React frontend (configured FRONTEND_URL + local dev)
+const allowedOrigins = new Set(["http://localhost:5173"]);
+if (process.env.FRONTEND_URL) {
+    process.env.FRONTEND_URL.split(",").forEach((origin) => {
+        const normalized = origin.trim().replace(/\/+$/, "");
+        if (normalized) {
+            allowedOrigins.add(normalized);
+        }
+    });
+}
+
 app.use(cors({
-    origin: "http://localhost:5173"
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin.replace(/\/+$/, ""))) {
+            return callback(null, true);
+        }
+        return callback(new Error("Not allowed by CORS"));
+    }
 }));
 
 // Middleware to parse JSON request bodies
@@ -26,6 +42,16 @@ app.get("/api/health", (req, res) => {
         success: true,
         message: "EcoPool backend is running"
     });
+});
+
+// Ensure MongoDB connection is established (reuses cached connection in serverless)
+app.use("/api", async (req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        next(error);
+    }
 });
 
 // Authentication routes
