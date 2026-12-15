@@ -424,6 +424,18 @@ export const forgotPassword = async (req, res, next) => {
         const user = await User.findOne({ email: normalizedEmail });
 
         if (user) {
+            let frontendBaseUrl;
+            try {
+                frontendBaseUrl = getFrontendBaseUrl();
+            } catch (configError) {
+                return res.status(configError.statusCode || 503).json({
+                    success: false,
+                    message:
+                        configError.message ||
+                        "Unable to send password reset email right now. Please try again later."
+                });
+            }
+
             const rawToken = crypto.randomBytes(32).toString("hex");
             const hashedToken = crypto
                 .createHash("sha256")
@@ -434,7 +446,7 @@ export const forgotPassword = async (req, res, next) => {
             user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
             await user.save();
 
-            const resetUrl = `${getFrontendBaseUrl()}/reset-password?token=${rawToken}`;
+            const resetUrl = `${frontendBaseUrl}/reset-password?token=${rawToken}`;
 
             try {
                 await sendPasswordResetEmail({

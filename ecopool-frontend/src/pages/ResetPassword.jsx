@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import {
     AlertCircle,
@@ -15,8 +15,9 @@ import { API_URL } from "../config/api";
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
+    const { token: paramToken } = useParams();
     const navigate = useNavigate();
-    const token = searchParams.get("token")?.trim() || "";
+    const token = (paramToken || searchParams.get("token") || "").trim();
 
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");

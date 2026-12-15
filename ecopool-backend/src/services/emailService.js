@@ -65,11 +65,33 @@ export const verifySmtpConnection = async () => {
     }
 };
 
+const isLocalhostUrl = (url) =>
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(url);
+
 export const getFrontendBaseUrl = () => {
-    const configured = process.env.FRONTEND_URL?.trim();
-    if (configured) {
-        return configured.replace(/\/+$/, "");
+    const isProduction =
+        process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+
+    const configuredUrls = (process.env.FRONTEND_URL || "")
+        .split(",")
+        .map((url) => url.trim().replace(/\/+$/, ""))
+        .filter(Boolean);
+
+    if (isProduction) {
+        const productionUrl = configuredUrls.find((url) => !isLocalhostUrl(url));
+        if (!productionUrl) {
+            throw createEmailError(
+                "Password reset link cannot be generated because FRONTEND_URL is not configured for production.",
+                503
+            );
+        }
+        return productionUrl;
     }
+
+    if (configuredUrls.length > 0) {
+        return configuredUrls[0];
+    }
+
     return "http://localhost:5173";
 };
 
