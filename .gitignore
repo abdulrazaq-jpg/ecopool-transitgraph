@@ -28,3 +28,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+# Selenium testing reports and screenshots
+reports/
+screenshots/
+mochawesome-report/
