@@ -318,10 +318,7 @@ export const createRide = async (req, res, next) => {
             state: route.sourceLocation?.state
         });
 
-        const acceptedPassengerCount =
-            rideId && mongoose.Types.ObjectId.isValid(rideId)
-                ? await getAcceptedPassengerCount(rideId)
-                : 0;
+        const acceptedPassengerCount = 0;
 
         const { totalFuelCostEstimate, fuelCostPerPerson } = calculateFuelCosts({
             distanceKm: route.distanceKm,
