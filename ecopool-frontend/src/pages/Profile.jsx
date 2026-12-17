@@ -188,8 +188,8 @@ export default function Profile() {
             return;
         }
 
-        if (file.size > 5 * 1024 * 1024) {
-            setProfileError("Image size should not exceed 5 MB.");
+        if (file.size > 4 * 1024 * 1024) {
+            setProfileError("Image size should not exceed 4 MB.");
             e.target.value = "";
             return;
         }
@@ -499,12 +499,12 @@ export default function Profile() {
             return;
         }
 
-        if (file.size > 5 * 1024 * 1024) {
-            setLicenseError(
-                "File size must not exceed 5 MB."
+        if (file.size > 4 * 1024 * 1024) {
+             setLicenseError(
+                "File size must not exceed 4 MB."
             );
 
-            e.target.value = "";
+             e.target.value = "";
             return;
         }
 
@@ -760,7 +760,7 @@ export default function Profile() {
                                 </span>
 
                                 <p className="text-xs text-gray-500 mt-2">
-                                    Upload an image up to 5 MB.
+                                    Upload an image up to 4 MB.
                                 </p>
 
                             </div>
@@ -1253,9 +1253,8 @@ export default function Profile() {
                                 />
 
                                 <p className="text-xs text-gray-500 mt-2">
-                                    Accepted formats: JPG, JPEG and PNG. Maximum size: 5 MB.
+                                    Accepted formats: JPG, JPEG and PNG. Maximum size: 4 MB.
                                 </p>
-
                             </div>
 
                             {/* IMAGE PREVIEW */}
