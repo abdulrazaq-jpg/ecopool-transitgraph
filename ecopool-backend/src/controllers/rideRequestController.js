@@ -1,10 +1,19 @@
-
 import mongoose from "mongoose";
 import Ride from "../models/Ride.js";
+import User from "../models/User.js";
 import RideRequest from "../models/RideRequest.js";
 import Notification from "../models/Notification.js";
-import { calculatePerPersonShare, enrichRideWithFuelShare } from "../services/fuelService.js";
-import { getAcceptedPassengerCount, getAcceptedPassengerCountMap } from "./rideController.js";
+
+import {
+    calculatePerPersonShare,
+    enrichRideWithFuelShare
+} from "../services/fuelService.js";
+
+import {
+    getAcceptedPassengerCount,
+    getAcceptedPassengerCountMap
+} from "./rideController.js";
+
 
 const hasRideDeparted = (ride) => {
     if (!ride?.date || !ride?.time) return true;
@@ -19,8 +28,10 @@ const hasRideDeparted = (ride) => {
         0
     );
 
-    return Number.isNaN(departure.getTime()) || departure <= new Date();
+    return Number.isNaN(departure.getTime()) ||
+        departure <= new Date();
 };
+
 
 // ==========================================
 // PASSENGER: SEND REQUEST TO JOIN A RIDE
@@ -57,7 +68,25 @@ export const createRideRequest = async (req, res, next) => {
             });
         }
 
-        // 4. Check ride availability
+        // 4. Verify community-based access
+        const publisher = await User.findById(ride.publisher)
+            .select("accountType");
+
+        if (!publisher) {
+            return res.status(404).json({
+                success: false,
+                message: "Ride host not found."
+            });
+        }
+
+        if (publisher.accountType !== req.user.accountType) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot request rides from another community."
+            });
+        }
+
+        // 5. Check ride availability
         if (ride.status !== "ACTIVE") {
             return res.status(400).json({
                 success: false,
@@ -79,11 +108,13 @@ export const createRideRequest = async (req, res, next) => {
             });
         }
 
-        // 5. Check for an existing pending or accepted request
+        // 6. Check for an existing pending or accepted request
         const existingRequest = await RideRequest.findOne({
             ride: id,
             passenger: userId,
-            status: { $in: ["PENDING", "ACCEPTED"] }
+            status: {
+                $in: ["PENDING", "ACCEPTED"]
+            }
         });
 
         if (existingRequest) {
@@ -95,13 +126,13 @@ export const createRideRequest = async (req, res, next) => {
             });
         }
 
-        // 6. Save request in MongoDB
+        // 7. Save request in MongoDB
         const newRequest = await RideRequest.create({
             ride: id,
             passenger: userId
         });
 
-        // 7. Notify the ride host
+        // 8. Notify the ride host
         await Notification.create({
             recipient: ride.publisher,
             sender: userId,
@@ -119,6 +150,7 @@ export const createRideRequest = async (req, res, next) => {
         });
 
     } catch (error) {
+
         // Handle duplicate requests caused by simultaneous submissions
         if (error.code === 11000) {
             return res.status(409).json({
@@ -151,21 +183,34 @@ export const getMyRideRequests = async (req, res, next) => {
                     select: "fullName"
                 }
             })
-            .sort({ requestedAt: -1 });
+            .sort({
+                requestedAt: -1
+            });
 
         const rideIds = requests
             .map((reqItem) => reqItem.ride?._id)
             .filter(Boolean);
 
-        const acceptedCountMap = await getAcceptedPassengerCountMap(rideIds);
+        const acceptedCountMap =
+            await getAcceptedPassengerCountMap(rideIds);
 
         const enrichedRequests = requests.map((reqItem) => {
+
             const reqObj = reqItem.toObject();
+
             if (reqObj.ride) {
+
                 const acceptedCount =
-                    acceptedCountMap.get(reqObj.ride._id.toString()) || 0;
-                reqObj.ride = enrichRideWithFuelShare(reqObj.ride, acceptedCount);
+                    acceptedCountMap.get(
+                        reqObj.ride._id.toString()
+                    ) || 0;
+
+                reqObj.ride = enrichRideWithFuelShare(
+                    reqObj.ride,
+                    acceptedCount
+                );
             }
+
             return reqObj;
         });
 
@@ -198,7 +243,9 @@ export const getHostRideRequests = async (req, res, next) => {
 
         // 2. Find requests belonging to those rides
         const requests = await RideRequest.find({
-            ride: { $in: rideIds }
+            ride: {
+                $in: rideIds
+            }
         })
             .populate({
                 path: "passenger",
@@ -208,7 +255,9 @@ export const getHostRideRequests = async (req, res, next) => {
                 path: "ride",
                 select: "source destination date time availableSeats totalSeats status"
             })
-            .sort({ requestedAt: -1 });
+            .sort({
+                requestedAt: -1
+            });
 
         return res.status(200).json({
             success: true,
@@ -227,6 +276,7 @@ export const getHostRideRequests = async (req, res, next) => {
 // ==========================================
 
 export const respondToRideRequest = async (req, res, next) => {
+
     const session = await mongoose.startSession();
 
     try {
@@ -259,7 +309,11 @@ export const respondToRideRequest = async (req, res, next) => {
                 .session(session);
 
             if (!request) {
-                const error = new Error("Ride request not found.");
+
+                const error = new Error(
+                    "Ride request not found."
+                );
+
                 error.statusCode = 404;
                 throw error;
             }
@@ -271,18 +325,22 @@ export const respondToRideRequest = async (req, res, next) => {
             }).session(session);
 
             if (!ride) {
+
                 const error = new Error(
                     "You are not authorized to manage this request."
                 );
+
                 error.statusCode = 403;
                 throw error;
             }
 
             // 5. Only pending requests can be handled
             if (request.status !== "PENDING") {
+
                 const error = new Error(
                     "This request has already been processed."
                 );
+
                 error.statusCode = 409;
                 throw error;
             }
@@ -290,10 +348,43 @@ export const respondToRideRequest = async (req, res, next) => {
             // 6. Accept or reject
             if (action === "ACCEPT") {
 
+                // Verify that the passenger belongs
+                // to the same community as the host.
+                const passenger = await User.findById(
+                    request.passenger
+                )
+                    .select("accountType")
+                    .session(session);
+
+                if (!passenger) {
+
+                    const error = new Error(
+                        "Passenger not found."
+                    );
+
+                    error.statusCode = 404;
+                    throw error;
+                }
+
+                if (
+                    passenger.accountType !== req.user.accountType
+                ) {
+
+                    const error = new Error(
+                        "You cannot accept ride requests from another community."
+                    );
+
+                    error.statusCode = 403;
+                    throw error;
+                }
+
+                // Prevent accepting requests for departed rides
                 if (hasRideDeparted(ride)) {
+
                     const error = new Error(
                         "Cannot accept requests for a ride that has already departed."
                     );
+
                     error.statusCode = 400;
                     throw error;
                 }
@@ -303,10 +394,14 @@ export const respondToRideRequest = async (req, res, next) => {
                     {
                         _id: ride._id,
                         status: "ACTIVE",
-                        availableSeats: { $gt: 0 }
+                        availableSeats: {
+                            $gt: 0
+                        }
                     },
                     {
-                        $inc: { availableSeats: -1 }
+                        $inc: {
+                            availableSeats: -1
+                        }
                     },
                     {
                         new: true,
@@ -315,9 +410,11 @@ export const respondToRideRequest = async (req, res, next) => {
                 );
 
                 if (!updatedRide) {
+
                     const error = new Error(
                         "No available seats left or this ride is no longer active."
                     );
+
                     error.statusCode = 400;
                     throw error;
                 }
@@ -326,22 +423,30 @@ export const respondToRideRequest = async (req, res, next) => {
 
             } else {
 
-                // Rejection does not change available seats
+                // Rejection does not change available seats.
+                // Existing cross-community requests can be rejected.
                 request.status = "REJECTED";
-
             }
 
             request.respondedAt = new Date();
 
-            await request.save({ session });
+            await request.save({
+                session
+            });
 
+            // Recalculate fuel cost per person after acceptance
             if (action === "ACCEPT") {
-                const acceptedCount = await getAcceptedPassengerCount(
-                    ride._id,
-                    session
-                );
 
-                const updatedRideDoc = await Ride.findById(ride._id).session(session);
+                const acceptedCount =
+                    await getAcceptedPassengerCount(
+                        ride._id,
+                        session
+                    );
+
+                const updatedRideDoc = await Ride.findById(
+                    ride._id
+                ).session(session);
+
                 const totalCost =
                     updatedRideDoc?.totalFuelCostEstimate ??
                     updatedRideDoc?.fuelCostEstimate;
@@ -351,33 +456,48 @@ export const respondToRideRequest = async (req, res, next) => {
                     totalCost !== null &&
                     totalCost !== undefined
                 ) {
-                    updatedRideDoc.totalFuelCostEstimate = totalCost;
-                    updatedRideDoc.fuelCostPerPerson = calculatePerPersonShare(
-                        totalCost,
-                        acceptedCount
-                    );
-                    await updatedRideDoc.save({ session });
+
+                    updatedRideDoc.totalFuelCostEstimate =
+                        totalCost;
+
+                    updatedRideDoc.fuelCostPerPerson =
+                        calculatePerPersonShare(
+                            totalCost,
+                            acceptedCount
+                        );
+
+                    await updatedRideDoc.save({
+                        session
+                    });
                 }
             }
 
             // 7. Create notification for the passenger
             await Notification.create(
-                [{
-                    recipient: request.passenger,
-                    sender: userId,
-                    title: action === "ACCEPT"
-                        ? "Ride Request Accepted"
-                        : "Ride Request Rejected",
-                    message: action === "ACCEPT"
-                        ? "Your request to join the ride has been accepted by the host."
-                        : "Your request to join the ride has been rejected by the host.",
-                    type: action === "ACCEPT"
-                        ? "REQUEST_ACCEPTED"
-                        : "REQUEST_REJECTED",
-                    ride: request.ride,
-                    rideRequest: request._id
-                }],
-                { session }
+                [
+                    {
+                        recipient: request.passenger,
+                        sender: userId,
+
+                        title: action === "ACCEPT"
+                            ? "Ride Request Accepted"
+                            : "Ride Request Rejected",
+
+                        message: action === "ACCEPT"
+                            ? "Your request to join the ride has been accepted by the host."
+                            : "Your request to join the ride has been rejected by the host.",
+
+                        type: action === "ACCEPT"
+                            ? "REQUEST_ACCEPTED"
+                            : "REQUEST_REJECTED",
+
+                        ride: request.ride,
+                        rideRequest: request._id
+                    }
+                ],
+                {
+                    session
+                }
             );
 
             updatedRequest = request;
@@ -385,9 +505,11 @@ export const respondToRideRequest = async (req, res, next) => {
 
         return res.status(200).json({
             success: true,
+
             message: action === "ACCEPT"
                 ? "Passenger request accepted successfully!"
                 : "Passenger request rejected successfully.",
+
             request: updatedRequest
         });
 
@@ -406,11 +528,14 @@ export const respondToRideRequest = async (req, res, next) => {
         await session.endSession();
     }
 };
+
+
 // ==========================================
 // PASSENGER: CANCEL MY RIDE REQUEST
 // ==========================================
 
 export const cancelRideRequest = async (req, res, next) => {
+
     const session = await mongoose.startSession();
 
     try {
@@ -428,6 +553,7 @@ export const cancelRideRequest = async (req, res, next) => {
         let updatedRequest;
 
         await session.withTransaction(async () => {
+
             // 2. Find the passenger's request
             const request = await RideRequest.findOne({
                 _id: requestId,
@@ -435,37 +561,54 @@ export const cancelRideRequest = async (req, res, next) => {
             }).session(session);
 
             if (!request) {
-                const error = new Error("Ride request not found.");
+
+                const error = new Error(
+                    "Ride request not found."
+                );
+
                 error.statusCode = 404;
                 throw error;
             }
 
             // 3. Only pending or accepted requests can be cancelled
-            if (!["PENDING", "ACCEPTED"].includes(request.status)) {
+            if (
+                !["PENDING", "ACCEPTED"].includes(request.status)
+            ) {
+
                 const error = new Error(
                     "Only pending or accepted requests can be cancelled."
                 );
+
                 error.statusCode = 400;
                 throw error;
             }
 
-            const wasAccepted = request.status === "ACCEPTED";
-            const ride = await Ride.findById(request.ride).session(session);
+            const wasAccepted =
+                request.status === "ACCEPTED";
+
+            const ride = await Ride.findById(
+                request.ride
+            ).session(session);
 
             // 4. Release a seat if an accepted request is cancelled
             if (wasAccepted) {
+
                 if (!ride || ride.status !== "ACTIVE") {
+
                     const error = new Error(
                         "Cannot cancel an accepted request for an inactive ride."
                     );
+
                     error.statusCode = 400;
                     throw error;
                 }
 
                 if (hasRideDeparted(ride)) {
+
                     const error = new Error(
                         "Cannot cancel an accepted request after the ride has departed."
                     );
+
                     error.statusCode = 400;
                     throw error;
                 }
@@ -474,10 +617,17 @@ export const cancelRideRequest = async (req, res, next) => {
                     {
                         _id: ride._id,
                         status: "ACTIVE",
-                        $expr: { $lt: ["$availableSeats", "$totalSeats"] }
+                        $expr: {
+                            $lt: [
+                                "$availableSeats",
+                                "$totalSeats"
+                            ]
+                        }
                     },
                     {
-                        $inc: { availableSeats: 1 }
+                        $inc: {
+                            availableSeats: 1
+                        }
                     },
                     {
                         new: true,
@@ -490,50 +640,73 @@ export const cancelRideRequest = async (req, res, next) => {
             request.status = "CANCELLED";
             request.respondedAt = new Date();
 
-            await request.save({ session });
+            await request.save({
+                session
+            });
 
-            // Update per-person fuel estimate when an accepted passenger cancels
+            // Update per-person fuel estimate when
+            // an accepted passenger cancels
             if (wasAccepted && ride) {
-                const totalCost =
-                    ride.totalFuelCostEstimate ?? ride.fuelCostEstimate;
 
-                if (totalCost !== null && totalCost !== undefined) {
-                    const remainingAcceptedCount = await getAcceptedPassengerCount(
-                        ride._id,
-                        session
-                    );
+                const totalCost =
+                    ride.totalFuelCostEstimate ??
+                    ride.fuelCostEstimate;
+
+                if (
+                    totalCost !== null &&
+                    totalCost !== undefined
+                ) {
+
+                    const remainingAcceptedCount =
+                        await getAcceptedPassengerCount(
+                            ride._id,
+                            session
+                        );
 
                     await Ride.updateOne(
-                        { _id: ride._id },
+                        {
+                            _id: ride._id
+                        },
                         {
                             $set: {
                                 totalFuelCostEstimate: totalCost,
-                                fuelCostPerPerson: calculatePerPersonShare(
-                                    totalCost,
-                                    remainingAcceptedCount
-                                )
+
+                                fuelCostPerPerson:
+                                    calculatePerPersonShare(
+                                        totalCost,
+                                        remainingAcceptedCount
+                                    )
                             }
                         },
-                        { session }
+                        {
+                            session
+                        }
                     );
                 }
             }
 
             // 6. Notify the ride host
             if (ride) {
+
                 await Notification.create(
-                    [{
-                        recipient: ride.publisher,
-                        sender: userId,
-                        title: "Ride Request Cancelled",
-                        message: wasAccepted
-                            ? "A passenger has cancelled their accepted seat for your ride."
-                            : "A passenger has cancelled their request to join a ride.",
-                        type: "REQUEST_CANCELLED",
-                        ride: ride._id,
-                        rideRequest: request._id
-                    }],
-                    { session }
+                    [
+                        {
+                            recipient: ride.publisher,
+                            sender: userId,
+                            title: "Ride Request Cancelled",
+
+                            message: wasAccepted
+                                ? "A passenger has cancelled their accepted seat for your ride."
+                                : "A passenger has cancelled their request to join your ride.",
+
+                            type: "REQUEST_CANCELLED",
+                            ride: ride._id,
+                            rideRequest: request._id
+                        }
+                    ],
+                    {
+                        session
+                    }
                 );
             }
 
@@ -547,6 +720,7 @@ export const cancelRideRequest = async (req, res, next) => {
         });
 
     } catch (error) {
+
         if (error.statusCode) {
             return res.status(error.statusCode).json({
                 success: false,
@@ -555,6 +729,7 @@ export const cancelRideRequest = async (req, res, next) => {
         }
 
         next(error);
+
     } finally {
         await session.endSession();
     }

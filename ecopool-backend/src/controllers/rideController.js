@@ -1,6 +1,7 @@
 
 import mongoose from "mongoose";
 import Ride from "../models/Ride.js";
+import User from "../models/User.js";
 import LicenseVerification from "../models/LicenseVerification.js";
 import RideRequest from "../models/RideRequest.js";
 import Notification from "../models/Notification.js";
@@ -65,6 +66,20 @@ const inferVehicleType = (vehicle, vehicleType) => {
 };
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
+
+// Get other publishers in the authenticated user's community.
+const getCommunityPublisherIds = async (user) => {
+    if (!["Student", "Faculty"].includes(user.accountType)) {
+        const error = new Error("Invalid user account type.");
+        error.statusCode = 403;
+        throw error;
+    }
+
+    return User.distinct("_id", {
+        accountType: user.accountType,
+        _id: { $ne: user.userId }
+    });
+};
 
 const getRideDepartureDateTime = (ride) => {
     if (!ride?.date || !ride?.time) return null;
@@ -365,7 +380,7 @@ export const createRide = async (req, res, next) => {
 
 export const searchRides = async (req, res, next) => {
     try {
-        const userId = req.user.userId;
+        const communityPublisherIds = await getCommunityPublisherIds(req.user);
 
         const {
             source,
@@ -454,7 +469,7 @@ export const searchRides = async (req, res, next) => {
                     : {})
             },
             publisher: {
-                $ne: userId
+                $in: communityPublisherIds
             },
             date: {
                 $gte: startDate,
@@ -522,12 +537,12 @@ export const searchRides = async (req, res, next) => {
 
 export const getAvailableRides = async (req, res, next) => {
     try {
-        const userId = req.user.userId;
+        const communityPublisherIds = await getCommunityPublisherIds(req.user);
 
         let rides = await Ride.find({
             status: "ACTIVE",
             availableSeats: { $gt: 0 },
-            publisher: { $ne: userId }
+            publisher: { $in: communityPublisherIds }
         })
             .populate("publisher", "fullName")
             .sort({ date: 1, time: 1 });
@@ -586,12 +601,19 @@ export const getRideById = async (req, res, next) => {
         }
 
         const ride = await Ride.findById(id)
-            .populate("publisher", "fullName");
+            .populate("publisher", "fullName accountType");
 
-        if (!ride) {
+        if (!ride || !ride.publisher) {
             return res.status(404).json({
                 success: false,
                 message: "Ride not found."
+            });
+        }
+
+        if (ride.publisher.accountType !== req.user.accountType) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot access rides from another community."
             });
         }
 

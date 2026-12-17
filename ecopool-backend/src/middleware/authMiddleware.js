@@ -42,8 +42,20 @@ const authMiddleware = async (req, res, next) => {
             });
         }
 
-        // 6. Attach the decoded user information to the request
-        req.user = decoded;
+      // 6. Validate the authenticated user's community
+if (!["Student", "Faculty"].includes(user.accountType)) {
+    return res.status(403).json({
+        success: false,
+        message: "Invalid user account type."
+    });
+}
+
+// Attach authenticated user information to the request
+req.user = {
+    ...decoded,
+    userId: user._id.toString(),
+    accountType: user.accountType
+};
 
         // 7. Move to the next middleware or controller
         next();
