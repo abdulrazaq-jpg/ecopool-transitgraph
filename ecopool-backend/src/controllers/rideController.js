@@ -372,17 +372,53 @@ export const createRide = async (req, res, next) => {
 
 
 // ==========================================
+// RIDE DISCOVERY DEPARTURE ELIGIBILITY
+// ==========================================
+
+const isUpcomingDiscoveryRide = (ride) => {
+    if (!ride?.date || !ride?.time) {
+        return false;
+    }
+
+    const parsedDate = new Date(ride.date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+        return false;
+    }
+
+    const datePart = parsedDate.toISOString().slice(0, 10);
+    const time = String(ride.time).trim();
+
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+        return false;
+    }
+
+    // EcoPool travel dates and times use Indian Standard Time.
+    const departure = new Date(
+        `${datePart}T${time}:00+05:30`
+    );
+
+    return (
+        !Number.isNaN(departure.getTime()) &&
+        departure.getTime() > Date.now()
+    );
+};
+
+
+// ==========================================
 // SEARCH AVAILABLE RIDES
 // ==========================================
 
 export const searchRides = async (req, res, next) => {
     try {
-        const communityPublisherIds = await getCommunityPublisherIds(req.user);
+        const communityPublisherIds =
+            await getCommunityPublisherIds(req.user);
 
         const {
             source,
             destination,
             date,
+            departureTime,
             minSeats,
             vehicle
         } = req.query;
@@ -397,7 +433,8 @@ export const searchRides = async (req, res, next) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Starting location, destination and travel date are required."
+                message:
+                    "Starting location, destination and travel date are required."
             });
         }
 
@@ -407,18 +444,22 @@ export const searchRides = async (req, res, next) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Starting location and destination cannot be the same."
+                message:
+                    "Starting location and destination cannot be the same."
             });
         }
 
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid travel date format. Use YYYY-MM-DD."
+                message:
+                    "Invalid travel date format. Use YYYY-MM-DD."
             });
         }
 
-        const startDate = new Date(`${date}T00:00:00.000Z`);
+        const startDate = new Date(
+            `${date}T00:00:00.000Z`
+        );
 
         if (
             Number.isNaN(startDate.getTime()) ||
@@ -433,13 +474,31 @@ export const searchRides = async (req, res, next) => {
         const endDate = new Date(startDate);
         endDate.setUTCDate(endDate.getUTCDate() + 1);
 
+        // Optional departure time validation
+        if (
+            departureTime !== undefined &&
+            (
+                typeof departureTime !== "string" ||
+                !/^([01]\d|2[0-3]):[0-5]\d$/.test(
+                    departureTime
+                )
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "Departure time must be in HH:MM format."
+            });
+        }
+
         if (
             minSeats !== undefined &&
             !/^[1-7]$/.test(String(minSeats))
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Minimum available seats must be between 1 and 7."
+                message:
+                    "Minimum available seats must be between 1 and 7."
             });
         }
 
@@ -454,65 +513,70 @@ export const searchRides = async (req, res, next) => {
         }
 
         const escapeRegex = (value) => {
-            return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            return value.replace(
+                /[.*+?^${}()|[\]\\]/g,
+                "\\$&"
+            );
         };
 
         const searchQuery = {
             status: "ACTIVE",
+
             availableSeats: {
                 $gt: 0,
                 ...(minSeats !== undefined
                     ? { $gte: Number(minSeats) }
                     : {})
             },
+
             publisher: {
                 $in: communityPublisherIds
             },
+
             date: {
                 $gte: startDate,
                 $lt: endDate
             },
+
             source: {
                 $regex: escapeRegex(source.trim()),
                 $options: "i"
             },
+
             destination: {
                 $regex: escapeRegex(destination.trim()),
                 $options: "i"
             }
         };
 
+        // Optional vehicle filter
         if (vehicle) {
             searchQuery.vehicle = vehicle;
+        }
+
+        // Optional exact departure time filter
+        if (departureTime !== undefined) {
+            searchQuery.time = departureTime;
         }
 
         let rides = await Ride.find(searchQuery)
             .populate("publisher", "fullName")
             .sort({ date: 1, time: 1 });
 
-        const now = new Date();
+        // Exclude departed rides using IST
+        rides = rides.filter(isUpcomingDiscoveryRide);
 
-        rides = rides.filter((ride) => {
-            const departureDateTime = new Date(ride.date);
-            const [hours, minutes] = ride.time.split(":");
-
-            departureDateTime.setHours(
-                Number(hours),
-                Number(minutes),
-                0,
-                0
+        const acceptedCountMap =
+            await getAcceptedPassengerCountMap(
+                rides.map((ride) => ride._id)
             );
 
-            return departureDateTime > now;
-        });
-
-        const acceptedCountMap = await getAcceptedPassengerCountMap(
-            rides.map((ride) => ride._id)
-        );
         const enrichedRides = rides.map((ride) =>
             enrichRideWithFuelShare(
                 ride,
-                acceptedCountMap.get(ride._id.toString()) || 0
+                acceptedCountMap.get(
+                    ride._id.toString()
+                ) || 0
             )
         );
 
@@ -534,39 +598,37 @@ export const searchRides = async (req, res, next) => {
 
 export const getAvailableRides = async (req, res, next) => {
     try {
-        const communityPublisherIds = await getCommunityPublisherIds(req.user);
+        const communityPublisherIds =
+            await getCommunityPublisherIds(req.user);
 
         let rides = await Ride.find({
             status: "ACTIVE",
-            availableSeats: { $gt: 0 },
-            publisher: { $in: communityPublisherIds }
+
+            availableSeats: {
+                $gt: 0
+            },
+
+            publisher: {
+                $in: communityPublisherIds
+            }
         })
             .populate("publisher", "fullName")
             .sort({ date: 1, time: 1 });
 
-        const now = new Date();
+        // Exclude departed rides using IST
+        rides = rides.filter(isUpcomingDiscoveryRide);
 
-        rides = rides.filter((ride) => {
-            const departureDateTime = new Date(ride.date);
-            const [hours, minutes] = ride.time.split(":");
-
-            departureDateTime.setHours(
-                Number(hours),
-                Number(minutes),
-                0,
-                0
+        const acceptedCountMap =
+            await getAcceptedPassengerCountMap(
+                rides.map((ride) => ride._id)
             );
 
-            return departureDateTime > now;
-        });
-
-        const acceptedCountMap = await getAcceptedPassengerCountMap(
-            rides.map((ride) => ride._id)
-        );
         const enrichedRides = rides.map((ride) =>
             enrichRideWithFuelShare(
                 ride,
-                acceptedCountMap.get(ride._id.toString()) || 0
+                acceptedCountMap.get(
+                    ride._id.toString()
+                ) || 0
             )
         );
 

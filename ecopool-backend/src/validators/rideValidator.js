@@ -139,7 +139,9 @@ export const searchRidesValidator = [
                 typeof source === "string" &&
                 destination.toLowerCase() === source.toLowerCase()
             ) {
-                throw new Error("Starting location and destination cannot be the same.");
+                throw new Error(
+                    "Starting location and destination cannot be the same."
+                );
             }
 
             return true;
@@ -162,6 +164,13 @@ export const searchRidesValidator = [
 
             return true;
         }),
+
+    query("departureTime")
+        .optional()
+        .isString()
+        .bail()
+        .matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+        .withMessage("Departure time must be in HH:MM format."),
 
     query("minSeats")
         .optional()

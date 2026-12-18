@@ -1,5 +1,10 @@
 
-import { useState } from "react";
+import {
+    useState,
+    useEffect,
+    useCallback,
+    useRef
+} from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import {
@@ -25,128 +30,170 @@ const FindRides = () => {
             : "/student-dashboard";
 
     // SEARCH INPUT STATES
-    const [source, setSource] = useState("");
-    const [destination, setDestination] = useState("");
-    const [date, setDate] = useState("");
-    const [minSeats, setMinSeats] = useState("1");
-    const [vehicle, setVehicle] = useState("");
+const [source, setSource] = useState("");
+const [destination, setDestination] = useState("");
+const [date, setDate] = useState("");
+const [departureTime, setDepartureTime] = useState("");
+const [minSeats, setMinSeats] = useState("1");
+const [vehicle, setVehicle] = useState("");
 
-    // SEARCH RESULT STATES
-    const [rides, setRides] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
-    const [hasSearched, setHasSearched] = useState(false);
-    const [appliedFilters, setAppliedFilters] = useState(null);
+// SEARCH RESULT STATES
+const [rides, setRides] = useState([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState("");
+const [hasSearched, setHasSearched] = useState(false);
+const [appliedFilters, setAppliedFilters] = useState(null);
 
-    // GET AUTHENTICATION TOKEN
-    const getToken = () => {
-        return (
-            localStorage.getItem("token") ||
-            sessionStorage.getItem("token")
+// Prevent older responses from replacing newer results.
+const requestSequence = useRef(0);
+
+// GET AUTHENTICATION TOKEN
+const getToken = () => {
+    return (
+        localStorage.getItem("token") ||
+        sessionStorage.getItem("token")
+    );
+};
+
+// FETCH DEFAULT OR FILTERED RIDES
+const fetchRides = useCallback(async (filters = null) => {
+    const requestId = ++requestSequence.current;
+
+    setLoading(true);
+    setError("");
+    setRides([]);
+    setHasSearched(Boolean(filters));
+
+    const token = getToken();
+
+    if (!token) {
+        setError(
+            "Your session has expired. Please log in again."
         );
-    };
+        setLoading(false);
+        return;
+    }
 
-    // FETCH RIDES FROM BACKEND
-    const fetchRides = async (filters) => {
-        const token = getToken();
+    try {
+        const endpoint = filters
+            ? `${API_URL}/api/rides/search`
+            : `${API_URL}/api/rides/available`;
 
-        if (!token) {
-            setError("Your session has expired. Please log in again.");
-            setRides([]);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            setError("");
-            setHasSearched(true);
-
-            const response = await axios.get(
-                `${API_URL}/api/rides/search`,
-                {
+        const response = await axios.get(endpoint, {
+            ...(filters
+                ? {
                     params: {
                         source: filters.source,
                         destination: filters.destination,
                         date: filters.date,
                         minSeats: filters.minSeats,
+
+                        ...(filters.departureTime
+                            ? {
+                                departureTime:
+                                    filters.departureTime
+                            }
+                            : {}),
+
                         ...(filters.vehicle
                             ? { vehicle: filters.vehicle }
                             : {})
-                    },
-                    headers: {
-                        Authorization: `Bearer ${token}`
                     }
                 }
-            );
+                : {}),
 
-            setRides(response.data.rides || []);
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        });
 
-        } catch (error) {
-            setRides([]);
-
-            setError(
-                error.response?.data?.message ||
-                "Unable to fetch rides. Please try again."
-            );
-
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // SEARCH BUTTON
-    const handleSearch = (e) => {
-        e.preventDefault();
-
-        if (!source.trim() || !destination.trim() || !date) {
-            setError(
-                "Please enter starting location, destination and travel date."
-            );
+        if (requestId !== requestSequence.current) {
             return;
         }
 
-        if (
-            source.trim().toLowerCase() ===
-            destination.trim().toLowerCase()
-        ) {
-            setError(
-                "Starting location and destination cannot be the same."
-            );
+        setRides(response.data.rides || []);
+
+    } catch (error) {
+        if (requestId !== requestSequence.current) {
             return;
         }
-
-        const filters = {
-            source: source.trim(),
-            destination: destination.trim(),
-            date,
-            minSeats,
-            vehicle
-        };
-
-        setAppliedFilters(filters);
-        fetchRides(filters);
-    };
-
-    // RETRY SEARCH
-    const handleRetry = () => {
-        if (appliedFilters) {
-            fetchRides(appliedFilters);
-        }
-    };
-
-    // CLEAR FILTERS
-    const clearFilters = () => {
-        setSource("");
-        setDestination("");
-        setDate("");
-        setMinSeats("1");
-        setVehicle("");
 
         setRides([]);
-        setError("");
-        setHasSearched(false);
-        setAppliedFilters(null);
+
+        setError(
+            error.response?.data?.message ||
+            "Unable to fetch rides. Please try again."
+        );
+
+    } finally {
+        if (requestId === requestSequence.current) {
+            setLoading(false);
+        }
+    }
+}, []);
+
+// LOAD AVAILABLE RIDES ON PAGE OPEN
+useEffect(() => {
+    fetchRides();
+
+    return () => {
+        requestSequence.current += 1;
     };
+}, [fetchRides, user?.accountType]);
+
+// SEARCH BUTTON
+const handleSearch = (e) => {
+    e.preventDefault();
+
+    if (!source.trim() || !destination.trim() || !date) {
+        setError(
+            "Please enter starting location, destination and travel date."
+        );
+        return;
+    }
+
+    if (
+        source.trim().toLowerCase() ===
+        destination.trim().toLowerCase()
+    ) {
+        setError(
+            "Starting location and destination cannot be the same."
+        );
+        return;
+    }
+
+    const filters = {
+        source: source.trim(),
+        destination: destination.trim(),
+        date,
+        departureTime,
+        minSeats,
+        vehicle
+    };
+
+    setAppliedFilters(filters);
+    fetchRides(filters);
+};
+
+// RETRY DEFAULT OR FILTERED REQUEST
+const handleRetry = () => {
+    fetchRides(appliedFilters);
+};
+
+// CLEAR FILTERS AND RESTORE AVAILABLE RIDES
+const clearFilters = () => {
+    setSource("");
+    setDestination("");
+    setDate("");
+    setDepartureTime("");
+    setMinSeats("1");
+    setVehicle("");
+
+    setError("");
+    setAppliedFilters(null);
+
+    fetchRides();
+};
 
     // FORMAT DATE
     const formatDate = (value) => {
@@ -275,7 +322,26 @@ const FindRides = () => {
                                     className="w-full border border-gray-200 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-green-500"
                                 />
                             </div>
+{/* DEPARTURE TIME */}
+<div>
+    <label
+        htmlFor="departureTime"
+        className="block text-sm font-semibold text-gray-700 mb-2"
+    >
+        Departure Time
+    </label>
 
+    <input
+        id="departureTime"
+        name="departureTime"
+        type="time"
+        value={departureTime}
+        onChange={(e) =>
+            setDepartureTime(e.target.value)
+        }
+        className="w-full border border-gray-200 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-green-500"
+    />
+</div>
                             {/* MINIMUM SEATS */}
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -352,11 +418,15 @@ const FindRides = () => {
                             </h2>
 
                             <p className="text-sm text-gray-500 mt-1">
-                                {loading
-                                    ? "Searching for rides..."
-                                    : hasSearched
-                                        ? `${rides.length} rides found`
-                                        : "Search to discover available rides"}
+                               {loading
+    ? hasSearched
+        ? "Searching for rides..."
+        : "Loading available rides..."
+    : error
+        ? "Unable to load rides"
+        : hasSearched
+            ? `${rides.length} rides found`
+            : `${rides.length} rides available`}
                             </p>
                         </div>
 
@@ -365,9 +435,11 @@ const FindRides = () => {
                     {/* LOADING */}
                     {loading && (
                         <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
-                            <p className="text-green-700 font-semibold">
-                                Searching for available rides...
-                            </p>
+                           <p className="text-green-700 font-semibold">
+    {hasSearched
+        ? "Searching for available rides..."
+        : "Loading available rides..."}
+</p>
 
                             <p className="text-gray-500 text-sm mt-2">
                                 Please wait while we retrieve rides from EcoPool.
@@ -521,31 +593,40 @@ const FindRides = () => {
                     )}
 
                     {/* NO RESULTS */}
-                    {!loading && !error && hasSearched && rides.length === 0 && (
+{!loading && !error && rides.length === 0 && (
 
-                        <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
+    <div className="bg-white rounded-2xl p-10 text-center shadow-sm">
 
-                            <div className="flex justify-center">
-                                <Search className="icon-xl text-green-700" aria-hidden="true" />
-                            </div>
+        <div className="flex justify-center">
+            <Search
+                className="icon-xl text-green-700"
+                aria-hidden="true"
+            />
+        </div>
 
-                            <h3 className="text-xl font-bold text-gray-800 mt-4">
-                                No rides found matching your search.
-                            </h3>
+        <h3 className="text-xl font-bold text-gray-800 mt-4">
+            {hasSearched
+                ? "No rides found matching your search."
+                : "No available rides in your community."}
+        </h3>
 
-                            <p className="text-gray-500 mt-2">
-                                Try changing your search filters to find available rides.
-                            </p>
+        <p className="text-gray-500 mt-2">
+            {hasSearched
+                ? "Try changing your search filters to find available rides."
+                : "Please check again later for newly published rides."}
+        </p>
 
-                            <button
-                                onClick={clearFilters}
-                                className="mt-5 text-green-700 font-semibold hover:underline"
-                            >
-                                Clear Filters
-                            </button>
+        <button
+            onClick={hasSearched ? clearFilters : handleRetry}
+            className="mt-5 text-green-700 font-semibold hover:underline"
+        >
+            {hasSearched
+                ? "Clear Filters"
+                : "Refresh Rides"}
+        </button>
 
-                        </div>
-                    )}
+    </div>
+)}
 
                 </section>
 
