@@ -423,24 +423,30 @@ describe("EcoPool Profile Photo Testing", function () {
 
     // PHOTO-06: Oversized image
 
-    it("PHOTO-06: Should reject image larger than 5 MB",
-        async function () {
+    
+// PHOTO-06: Oversized image
 
-        const originalSource = await getPhotoSource();
+it("PHOTO-06: Should reject image larger than 4 MB",
+    async function () {
 
-        await selectPhoto(oversizedPhoto);
+    const originalSource = await getPhotoSource();
 
-        await verifyError(
-            "Image size should not exceed 5 MB."
-        );
+    await selectPhoto(oversizedPhoto);
 
-        assert.strictEqual(
-            await getPhotoSource(),
-            originalSource
-        );
+    await verifyError(
+        "Image size should not exceed 4 MB."
+    );
 
-        await driver.sleep(3000);
-    });
+    assert.strictEqual(
+        await getPhotoSource(),
+        originalSource
+    );
+
+    console.log("Oversized image rejected successfully");
+
+    await driver.sleep(3000);
+});
+
 
     // PHOTO-07: Successful upload
 
@@ -546,6 +552,63 @@ describe("EcoPool Profile Photo Testing", function () {
 
         await driver.sleep(3000);
     });
+
+
+
+// PHOTO-11: Upload size boundary validation
+
+
+
+
+it("PHOTO-11: Should reject image between 4 MB and 5 MB",
+    async function () {
+
+    const boundaryPhoto = path.join(
+        fixtures,
+        "boundary-photo.png"
+    );
+
+    assert.ok(fs.existsSync(boundaryPhoto));
+
+    const size = fs.statSync(boundaryPhoto).size;
+
+    assert.ok(size > 4 * 1024 * 1024);
+    assert.ok(size < 5 * 1024 * 1024);
+
+    console.log(
+        "Boundary image size:",
+        (size / (1024 * 1024)).toFixed(2),
+        "MB"
+    );
+
+    const originalSource = await getPhotoSource();
+
+    await selectPhoto(boundaryPhoto);
+
+    await verifyError(
+        "Image size should not exceed 4 MB."
+    );
+
+    assert.strictEqual(
+        await getPhotoSource(),
+        originalSource,
+        "Existing profile photo should remain unchanged"
+    );
+
+    const inputValue = await driver.findElement(
+        photoInput
+    ).getAttribute("value");
+
+    assert.strictEqual(inputValue, "");
+
+    console.log("Boundary image rejected by frontend");
+    console.log("Existing profile photo preserved");
+    console.log("BUG-SEL-01 retest successful");
+
+    await driver.sleep(3000);
+});
+
+
 
     // Close Chrome after every test
 

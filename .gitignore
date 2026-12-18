@@ -32,3 +32,6 @@ node_modules/
 reports/
 screenshots/
 mochawesome-report/
+# Generated Selenium test fixtures
+fixtures/*.png
+fixtures/invalid-file.txt
