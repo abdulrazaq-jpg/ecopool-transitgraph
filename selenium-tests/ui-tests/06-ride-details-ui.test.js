@@ -2,8 +2,7 @@ require("dotenv").config({
     path: require("path").join(__dirname, "../.env")
 });
 
-const { Builder, By, until, Key } = require("selenium-webdriver");
-const assert = require("assert");
+const { Builder, By, until, Key, error } = require("selenium-webdriver");const assert = require("assert");
 
 // ==========================================
 // ENVIRONMENT CONFIGURATION
@@ -215,58 +214,155 @@ async function findAvailableRide() {
         `${BASE_URL}/student-dashboard`
     );
 
-    const section = await visible(
-        AVAILABLE_RIDES
+    await verifyPath("/student-dashboard");
+
+    await visible(
+        By.xpath(
+            "//main//p[normalize-space()='STUDENT DASHBOARD']"
+        )
     );
 
-    await driver.wait(
-        async () => {
+    console.log("Student dashboard opened");
+
+    const loadingLocator = By.xpath(
+        "//p[normalize-space()='Loading your dashboard...']"
+    );
+
+    let emptySince = null;
+
+    const result = await driver.wait(async () => {
+
+        try {
+
+            // Wait while dashboard data is loading.
+
+            if (await isVisible(loadingLocator)) {
+
+                emptySince = null;
+
+                return false;
+            }
+
+            // Check for dashboard errors.
+
+            const errors = await driver.findElements(
+                By.css("main .bg-red-50, main .bg-red-100")
+            );
+
+            for (const dashboardError of errors) {
+
+                if (await dashboardError.isDisplayed()) {
+
+                    assert.fail(
+                        `Dashboard error: ${await dashboardError.getText()}`
+                    );
+                }
+            }
+
+            // Locate a fresh section during every attempt.
+
+            const sections = await driver.findElements(
+                AVAILABLE_RIDES
+            );
+
+            if (sections.length === 0) {
+
+                emptySince = null;
+
+                return false;
+            }
+
+            const section = sections[0];
 
             const links = await section.findElements(
                 By.css('a[href^="/ride/"]')
             );
 
-            const sectionText =
-                await section.getText();
+            const ridePaths = [];
 
-            return (
-                links.length > 0 ||
+            for (const link of links) {
+
+                if (await link.isDisplayed()) {
+
+                    const href = await link.getAttribute("href");
+
+                    ridePaths.push(
+                        new URL(href).pathname
+                    );
+                }
+            }
+
+            if (ridePaths.length > 0) {
+
+                return { ridePaths };
+            }
+
+            const sectionText = await section.getText();
+
+            if (
                 sectionText.includes(
                     "No available rides at the moment."
                 )
-            );
-        },
-        WAIT,
-        "Available rides section did not finish loading"
-    );
+            ) {
 
-    const links = await section.findElements(
-        By.css('a[href^="/ride/"]')
-    );
+                if (emptySince === null) {
+
+                    emptySince = Date.now();
+
+                    console.log(
+                        "Empty ride listing detected. Waiting for dashboard data..."
+                    );
+                }
+
+                // Allow additional time for asynchronous loading.
+
+                if (Date.now() - emptySince >= 15000) {
+
+                    return { ridePaths: [] };
+                }
+
+            } else {
+
+                emptySince = null;
+            }
+
+            return false;
+
+        } catch (err) {
+
+            if (err instanceof error.StaleElementReferenceError) {
+
+                emptySince = null;
+
+                return false;
+            }
+
+            throw err;
+        }
+
+    }, 60000, "Available rides section did not finish loading");
 
     console.log(
-        `Available ride cards found: ${links.length}`
+        `Available ride cards found: ${result.ridePaths.length}`
     );
 
-    if (links.length === 0) {
+    if (result.ridePaths.length === 0) {
 
         return null;
     }
 
-    const href = await links[0].getAttribute(
-        "href"
-    );
-
-    const ridePath = new URL(href).pathname;
+    const ridePath = result.ridePaths[0];
 
     assert.ok(
         ridePath.startsWith("/ride/"),
         "Invalid ride details link"
     );
 
-    await scroll(links[0]);
+    console.log(`Selected ride: ${ridePath}`);
 
-    await links[0].click();
+    await click(
+        By.css(`main a[href="${ridePath}"]`)
+    );
 
     await verifyPath(ridePath);
 

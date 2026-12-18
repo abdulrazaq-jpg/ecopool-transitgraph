@@ -2,8 +2,7 @@ require("dotenv").config({
     path: require("path").join(__dirname, "../.env")
 });
 
-const { Builder, By, until } = require("selenium-webdriver");
-const assert = require("node:assert/strict");
+const { Builder, By, until } = require("selenium-webdriver");const assert = require("node:assert/strict");
 
 describe("EcoPool - Community-Based Access Control UI Testing", function () {
 
@@ -101,35 +100,71 @@ describe("EcoPool - Community-Based Access Control UI Testing", function () {
 
     async function visible(locator) {
 
-        const element = await driver.wait(
-            until.elementLocated(locator),
-            30000
-        );
+    return await driver.wait(async () => {
 
-        await driver.wait(
-            until.elementIsVisible(element),
-            15000
-        );
+        try {
 
-        return element;
-    }
+            const elements = await driver.findElements(locator);
+
+            for (const element of elements) {
+
+                if (await element.isDisplayed()) {
+
+                    return element;
+                }
+            }
+
+            return false;
+
+        } catch (err) {
+
+            if (err instanceof error.StaleElementReferenceError) {
+
+                return false;
+            }
+
+            throw err;
+        }
+
+    }, 30000, `Visible element not found: ${locator}`);
+}
 
     // Helper: Check whether an element is displayed.
 
-    async function isDisplayed(locator) {
+   async function isDisplayed(locator) {
 
-        const elements = await driver.findElements(locator);
+    for (let attempt = 0; attempt < 5; attempt++) {
 
-        for (const element of elements) {
+        try {
 
-            if (await element.isDisplayed()) {
+            const elements = await driver.findElements(locator);
 
-                return true;
+            for (const element of elements) {
+
+                if (await element.isDisplayed()) {
+
+                    return true;
+                }
             }
-        }
 
-        return false;
+            return false;
+
+        } catch (err) {
+
+            if (!(err instanceof error.StaleElementReferenceError)) {
+
+                throw err;
+            }
+
+            if (attempt === 4) {
+
+                throw err;
+            }
+
+            await driver.sleep(300);
+        }
     }
+}
 
     // Helper: Scroll and click.
 
